@@ -1,6 +1,6 @@
 // ล็อกอินและเซสชัน
 
-const GOOGLE_CLIENT_ID = ''; // ต้องตรงกับ docs/js/config.js
+const GOOGLE_CLIENT_ID = '531566331761-fptcg4ikj0b1aleh0qtgedsp5c7njdl1.apps.googleusercontent.com'; // ต้องตรงกับ docs/js/config.js
 const SCHOOL_DOMAIN = 'klubpet.ac.th';
 const SESSION_SECONDS = 6 * 60 * 60;
 

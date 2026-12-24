@@ -1,0 +1,14 @@
+# ไฟล์ต้นแบบและข้อมูลนักเรียน ห้ามขึ้น repo สาธารณะ
+reference/
+data/
+*.csv
+*.xls
+*.xlsx
+*.sb3
+
+# ค่าที่ผูกกับบัญชีครู
+.clasp*.json
+.clasprc.json
+.env*
+
+node_modules/

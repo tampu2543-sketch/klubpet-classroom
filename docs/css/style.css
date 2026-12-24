@@ -1,0 +1,48 @@
+/* สีและรูปแบบจากต้นแบบ: พื้นครีม กรอบไม้ ฟ้าและชมพูตามสีโรงเรียน */
+:root {
+  --cream: #FBF5E6; --paper: #FFFDF7; --wood-dark: #5A3818;
+  --blue: #1F7BC8; --pink: #E8318F; --pink-dark: #9C1A5F;
+  --ink: #2E2438; --muted: #7D7063;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0; min-height: 100vh; padding: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+  background: var(--cream); color: var(--ink); font: 16px/1.6 'Prompt', 'Sarabun', sans-serif;
+}
+h1, h2, p { margin: 0; }
+h1 { font-size: 22px; }
+h2 { font-size: 20px; }
+small, footer, .muted { color: var(--muted); }
+footer { font-size: 13px; text-align: center; }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+
+.env { background: var(--pink-dark); color: #fff; border-radius: 999px; padding: 4px 16px; font-size: 14px; text-align: center; }
+
+.login-card {
+  width: min(860px, 100%); background: var(--paper); overflow: hidden;
+  border: 3px solid var(--wood-dark); border-radius: 22px; box-shadow: 0 6px 0 var(--wood-dark);
+}
+.login-brand {
+  padding: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  text-align: center; border-bottom: 3px solid var(--wood-dark);
+}
+.login-brand img { width: 120px; height: 120px; object-fit: contain; }
+.login-form { padding: 28px 24px; display: flex; flex-direction: column; justify-content: center; gap: 14px; }
+.login-form div { display: grid; gap: 12px; }
+#who { overflow-wrap: anywhere; }
+#message { color: var(--pink-dark); font-weight: 600; }
+.output { white-space: pre-line; font-size: 14px; }
+
+.btn {
+  font: inherit; font-weight: 600; color: var(--ink); background: #F7E7C4; cursor: pointer; padding: 10px 16px;
+  border: 2px solid var(--wood-dark); border-radius: 12px; box-shadow: 0 3px 0 var(--wood-dark);
+}
+.btn[disabled] { opacity: .5; cursor: wait; }
+.btn-pink { background: var(--pink); color: #fff; border-color: var(--pink-dark); box-shadow: 0 3px 0 var(--pink-dark); }
+
+@media (min-width: 760px) {
+  .login-card { display: grid; grid-template-columns: 1fr 1fr; }
+  .login-brand { border-bottom: 0; border-right: 3px solid var(--wood-dark); }
+}

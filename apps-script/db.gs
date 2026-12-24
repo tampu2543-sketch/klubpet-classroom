@@ -17,10 +17,10 @@ function getSetting(key) {
 // เพิ่มแถวเพียงครั้งเดียวต่อรหัสคำขอ แม้หน้าเว็บจะส่งซ้ำ
 function appendOnce(sheetName, requestId, values) {
   if (!/^[\w-]{8,80}$/.test(requestId)) throw userError('รหัสคำขอไม่ถูกต้อง');
+  const sheet = openDb().getSheetByName(sheetName); // เปิดก่อนล็อก คนอื่นจะได้รอสั้นลง
   const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
+  lock.waitLock(30000);
   try {
-    const sheet = openDb().getSheetByName(sheetName);
     const found = sheet.getRange('A:A').createTextFinder(requestId).matchEntireCell(true).findNext();
     if (!found) sheet.appendRow([requestId, ...values]);
     SpreadsheetApp.flush();

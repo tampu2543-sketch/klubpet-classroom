@@ -17,7 +17,7 @@ function radios(name, options) {
 
 function exportPage() {
   const room = roster.classes.find((c) => c.classId === classId);
-  if (!room) return el('p', { className: 'panel' }, 'ยังไม่มีห้อง');
+  if (!room) return el('div', { className: 'stack' }, el('p', { className: 'panel' }, 'ยังไม่มีห้อง จึงยังส่งออกไม่ได้'), backupPanel());
   const names = radios('names', [['', 'รหัสวิจัยอย่างเดียว'], ['yes', 'ชื่อจริงกับรหัส']]);
   const rooms = radios('rooms', [[classId, `${room.name} เท่านั้น`], ['', 'ทุกห้อง']]);
   const message = el('p', { className: 'message', role: 'status' });

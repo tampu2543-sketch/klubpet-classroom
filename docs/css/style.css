@@ -56,9 +56,19 @@ tr:last-child td { border-bottom: 0; }
 .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .controls input[type=range] { flex: 1 1 100%; padding: 0; height: 32px; border: 0; accent-color: var(--blue); }
 .controls .time { margin-left: auto; font-variant-numeric: tabular-nums; }
-.video:is(:fullscreen, .full) { padding: 10px; grid-template-rows: minmax(0, 1fr) auto; }
+/* เต็มจอ: วิดีโอสูงที่สุด ปุ่มอยู่ในที่ว่างด้านขวา ไม่ทับตัวเล่น */
+.video:is(:fullscreen, .full) {
+  grid-template: repeat(4, minmax(0, 1fr)) 26px / minmax(0, 1fr) 76px; gap: 4px;
+  padding: 0 4px 0 0; border: 0; border-radius: 0; box-shadow: none; background: #000; color: #fff;
+}
 .video.full { position: fixed; inset: 0; z-index: 10; }
-.video:is(:fullscreen, .full) .screen { aspect-ratio: auto; height: 100%; }
+:root:has(.video.full) body { background: #000; }
+.video:is(:fullscreen, .full) .screen { grid-area: 1 / 1 / 5 / 2; aspect-ratio: auto; border: 0; border-radius: 0; background: #000; }
+.video:is(:fullscreen, .full) .controls { display: contents; }
+.video:is(:fullscreen, .full) .btn { grid-column: 2; align-self: center; padding: 4px 2px; font-size: 13px; line-height: 1.3; white-space: normal; }
+.video:is(:fullscreen, .full) .time { grid-area: 3 / 2; margin: 0; align-self: center; text-align: center; font-size: 13px; }
+.video:is(:fullscreen, .full) input { grid-area: 5 / 1 / 6 / 3; height: 26px; margin: 0; padding: 0 8px; background: none; }
+.video:is(:fullscreen, .full) .message:not(:empty) { grid-area: 5 / 1 / 6 / 3; z-index: 1; margin: 0; background: #000; color: #FFD9EC; text-align: center; font-size: 15px; }
 @media (orientation: portrait) {
   .video.full { inset: 0 auto auto 100%; width: 100vh; width: 100dvh; height: 100vw; transform: rotate(90deg); transform-origin: top left; }
 }

@@ -120,7 +120,7 @@ function videoPlayer(video) {
   }
 
   function showFullButton() {
-    fullButton.textContent = document.fullscreenElement || box.classList.contains('full') ? 'ออกจากเต็มจอ' : 'เต็มจอ';
+    fullButton.textContent = document.fullscreenElement || box.classList.contains('full') ? 'ย่อจอ' : 'เต็มจอ';
   }
 
   // สลับแท็บหรือปิดหน้า: หยุดเล่นและส่งที่ค้างทันที

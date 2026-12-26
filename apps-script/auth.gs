@@ -80,6 +80,7 @@ function profile(user) {
   const classIds = readTable('Enrollments').filter((e) => String(e.student_id) === user.studentId).map((e) => e.class_id);
   return {
     role: 'student',
+    studentId: user.studentId,
     name: student.name,
     nickname: student.nickname,
     classes: activeClasses().filter((c) => classIds.includes(c.class_id)).map((c) => c.name),

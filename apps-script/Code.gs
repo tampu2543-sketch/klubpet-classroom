@@ -9,6 +9,8 @@ const PUBLIC_ACTIONS = {
 const USER_ACTIONS = {
   whoami: (req, user) => profile(user),
   logout: (req) => logout(req.token),
+  lesson: (req, user) => lesson(req.topicId, user),
+  watch: (req, user) => watch(req, user),
 };
 
 const TEACHER_ACTIONS = {
@@ -16,6 +18,7 @@ const TEACHER_ACTIONS = {
   createClass: (req) => once(req.requestId, () => createClass(req)),
   importStudents: (req) => once(req.requestId, () => importStudents(req)),
   resetPassword: (req) => once(req.requestId, () => resetPassword(req)),
+  saveVideo: (req) => once(req.requestId, () => saveVideo(req)),
 };
 
 function doPost(e) {

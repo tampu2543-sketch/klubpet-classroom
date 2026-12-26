@@ -19,7 +19,10 @@ function fakeSheet(rows) {
     deleteColumns: (start, count) => { columns -= count; },
     setFrozenRows() {},
     getRange(row, col, height = 1, width = 1) {
-      if (typeof row === 'string') return { setValue() {} };
+      if (typeof row === 'string') {
+        const find = (id) => rows.find((r) => r[0] === id) ?? null;
+        return { setValue() {}, createTextFinder: (id) => ({ matchEntireCell: () => ({ findNext: () => find(id) }) }) };
+      }
       return {
         getValues: () => Array.from({ length: height }, (_, i) => Array.from({ length: width }, (_, j) => get(row - 1 + i, col - 1 + j))),
         setNumberFormat() {},
@@ -55,11 +58,12 @@ export function system({ name = 'ห้องเรียนออนไลน�
     Utilities: {
       Charset: { UTF_8: 'utf8' },
       getUuid: randomUUID,
+      formatDate: (date) => new Date(date.getTime() + 7 * 3600e3).toISOString().slice(0, 19) + '+07:00',
       computeHmacSha256Signature: (value, key) => createHmac('sha256', key).update(value, 'utf8').digest(),
       base64Encode: (bytes) => Buffer.from(bytes).toString('base64'),
     },
   });
-  for (const file of ['schema', 'sample', 'db', 'auth', 'roster', 'Code']) {
+  for (const file of ['schema', 'sample', 'db', 'auth', 'roster', 'video', 'Code']) {
     const code = readFileSync(new URL(`../apps-script/${file}.gs`, import.meta.url), 'utf8');
     vm.runInContext(code.replace(/GOOGLE_CLIENT_ID = '.*?'/, `GOOGLE_CLIENT_ID = '${CLIENT_ID}'`), context);
   }

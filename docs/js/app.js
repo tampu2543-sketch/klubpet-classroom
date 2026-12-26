@@ -5,7 +5,7 @@ const soon = () => el('p', { className: 'panel' }, 'หน้านี้กำ�
 const MENUS = {
   student: [
     ['home', 'หน้าแรก', () => el('section', { className: 'panel wood' }, el('h1', {}, 'สวัสดี ' + (user.nickname || user.name)))],
-    ['lessons', 'บทเรียน', soon],
+    ['lessons', 'บทเรียน', videoPage],
     ['tests', 'แบบทดสอบ', soon],
   ],
   teacher: [
@@ -14,7 +14,7 @@ const MENUS = {
     ['grade', 'ตรวจชิ้นงาน', soon],
     ['student', 'รายคน', soon],
     ['export', 'ส่งออกข้อมูล', soon],
-    ['manage', 'จัดการเรื่องเรียน', soon],
+    ['manage', 'จัดการเรื่องเรียน', managePage],
     ['students', 'นักเรียนและห้อง', studentsPage],
   ],
 };
@@ -22,8 +22,10 @@ const MENUS = {
 let user = null;
 let roster = { classes: [], students: [] }; // ใช้เฉพาะหน้าครู
 let classId = '';
+let leavePage = () => {}; // หน้าที่มีงานค้างตั้งไว้ เพื่อบันทึกก่อนเปลี่ยนหน้า
 
 function showLogin(message = '') {
+  closePage();
   user = null;
   roster = { classes: [], students: [] };
   sessionStorage.removeItem(TOKEN_KEY);
@@ -61,7 +63,13 @@ async function loadRoster() {
   if (!roster.classes.some((c) => c.classId === classId)) classId = roster.classes[0]?.classId || '';
 }
 
+function closePage() {
+  leavePage();
+  leavePage = () => {};
+}
+
 function logout() {
+  closePage();
   callApi('logout').catch(() => {});
   google.accounts.id.disableAutoSelect();
   showLogin();
@@ -69,6 +77,7 @@ function logout() {
 
 function render() {
   if (!user) return;
+  closePage();
   const menu = MENUS[user.role];
   const current = menu.find(([id]) => '#' + id === location.hash) || menu[0];
   $('menu').replaceChildren(...menu.map(([id, label], i) => {

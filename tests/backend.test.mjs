@@ -40,7 +40,7 @@ function withKids(rows = [kid(1), kid(2)]) {
 test('แยกครู นักเรียน และคนที่ไม่มีในรายชื่อ จากอีเมลในโทเค็น', () => {
   const { google } = withKids();
   assert.equal(google('Teacher@klubpet.ac.th').data.user.role, 'teacher');
-  assert.deepEqual(google('kid1@klubpet.ac.th').data.user, { role: 'student', name: 'เด็ก 1', nickname: '', classes: ['ป.4/1'] });
+  assert.deepEqual(google('kid1@klubpet.ac.th').data.user, { role: 'student', studentId: '1001', name: 'เด็ก 1', nickname: '', classes: ['ป.4/1'] });
   assert.match(google('stranger@klubpet.ac.th').error, /ติดต่อครู/);
 });
 
@@ -148,4 +148,82 @@ test('สร้างห้องชื่อและวิชาซ้ำไ�
   assert.equal(asTeacher('createClass', { name: 'ป.4/1', subject: 'วิทยาการคำนวณ' }).ok, false);
   assert.equal(asTeacher('createClass', { name: 'ป.4/2', subject: 'วิทยาการคำนวณ' }).data.classId, 'C2');
   assert.equal(table('Classes').length, 2);
+});
+
+function withVideo() {
+  const room = withKids();
+  const saved = room.asTeacher('saveVideo', { topicId: 'T1', youtubeId: 'abcdefghijk', durationSec: 100.6 });
+  assert.equal(saved.ok, true, saved.error);
+  const kids = [1, 2].map((n) => room.password(`kid${n}@klubpet.ac.th`, `secret-${n}`).data.token);
+  const lesson = (token) => room.call({ action: 'lesson', topicId: 'T1', token }).data;
+  const videoId = lesson(kids[0]).videos[0].videoId;
+  const state = (maxSec, extra = {}) => ({ lastSec: maxSec, maxSec, views: 1, watchedSec: maxSec, skipAttempts: 0, done: false, ...extra });
+  const watch = (token, req) => room.call({ action: 'watch', token, videoId, batchId: `batch-${++requests}xx`, state: state(0), events: [], ...req });
+  // ย้อนเวลาที่บันทึกล่าสุด เหมือนเวลาผ่านไปแล้ว
+  const passed = (sec) => {
+    for (const row of room.sheets.get('VideoProgress').rows.slice(1)) row[9] = new Date(Date.now() - sec * 1000 + 7 * 3600e3).toISOString().slice(0, 19) + '+07:00';
+  };
+  return { ...room, kids, lesson, videoId, state, watch, passed };
+}
+
+test('บันทึกการดูแยกรายคน และเปิดใหม่ได้จุดเดิม', () => {
+  const { kids, lesson, watch, state, table } = withVideo();
+  const events = [{ type: 'play', from: 0, to: 0, round: 1, agoMs: 5000 }, { type: 'evil', from: 0, to: 0, round: 1, agoMs: 0 }];
+  assert.equal(watch(kids[0], { state: state(20), events }).ok, true);
+  assert.equal(lesson(kids[0]).videos[0].progress.lastSec, 20);
+  assert.equal(lesson(kids[1]).videos[0].progress.lastSec, 0);
+  assert.equal(table('VideoProgress').length, 1);
+  assert.deepEqual(table('VideoEvents').map((e) => [e.student_id, e.type, e.round]), [['1001', 'play', 1]]);
+});
+
+test('ส่งชุดเดิมซ้ำ ยอดและเหตุการณ์ไม่เพิ่ม และยอดลดลงไม่ได้', () => {
+  const { kids, watch, state, table } = withVideo();
+  const req = { batchId: 'batch-same', state: state(20, { skipAttempts: 2 }), events: [{ type: 'skip', from: 3, to: 50, round: 1, agoMs: 0 }] };
+  watch(kids[0], req);
+  watch(kids[0], req);
+  watch(kids[0], { state: state(5) });
+  assert.equal(table('VideoEvents').length, 1);
+  const [row] = table('VideoProgress');
+  assert.deepEqual([row.max_sec, row.watched_sec, row.skip_attempts, row.last_sec], [20, 20, 2, 5]);
+});
+
+test('อ้างว่าดูจบเร็วกว่าเวลาจริงไม่ได้ แต่ดูครบเวลาแล้วจบได้', () => {
+  const { kids, watch, state, passed, table } = withVideo();
+  const all = { state: state(100, { done: true }) };
+  assert.deepEqual([watch(kids[0], all).data.progress.done, table('VideoProgress')[0].max_sec], [false, 30]);
+  passed(60);
+  assert.equal(watch(kids[0], all).data.progress.done, true);
+  const doneAt = table('VideoProgress')[0].done_at;
+  assert.match(doneAt, /^\d{4}-.*\+07:00$/);
+  watch(kids[0], { state: state(1) });
+  assert.equal(table('VideoProgress')[0].done_at, doneAt);
+});
+
+test('ค่าผิดปกติไม่ทำให้ข้อมูลเสีย และครูไม่มีแถวการดู', () => {
+  const { kids, watch, asTeacher, table, videoId } = withVideo();
+  watch(kids[0], { state: { maxSec: 'x', lastSec: -5, views: null, watchedSec: Infinity, skipAttempts: {} }, events: 'x' });
+  const [row] = table('VideoProgress');
+  assert.deepEqual([row.max_sec, row.last_sec, row.views, row.watched_sec, row.skip_attempts, row.done_at], [0, 0, 0, 0, 0, '']);
+  assert.equal(asTeacher('watch', { videoId, batchId: 'batch-teacher' }).ok, false);
+  assert.equal(watch(kids[0], { videoId: 'V999' }).ok, false);
+});
+
+test('เปลี่ยนคลิปแล้วเริ่มนับใหม่ ประวัติเดิมยังอยู่ และนักเรียนเปลี่ยนคลิปเองไม่ได้', () => {
+  const { kids, watch, state, asTeacher, call, lesson, table, videoId } = withVideo();
+  watch(kids[0], { state: state(20) });
+  assert.match(call({ action: 'saveVideo', token: kids[0], requestId: 'request-kid', topicId: 'T1', youtubeId: 'hackhackhac', durationSec: 9 }).error, /ครูเท่านั้น/);
+  asTeacher('saveVideo', { topicId: 'T1', youtubeId: 'zzzzzzzzzzz', durationSec: 50 });
+  const { videos } = lesson(kids[0]);
+  assert.equal(videos.length, 1);
+  assert.notEqual(videos[0].videoId, videoId);
+  assert.equal(videos[0].progress.maxSec, 0);
+  assert.equal(watch(kids[0], {}).ok, false);
+  assert.equal(table('VideoProgress')[0].max_sec, 20);
+});
+
+test('เรื่องที่ยังไม่เผยแพร่ นักเรียนไม่เห็นคลิป', () => {
+  const { kids, lesson, sheets, call } = withVideo();
+  sheets.get('Topics').rows[2][10] = false;
+  assert.deepEqual(lesson(kids[0]), { title: '', videos: [] });
+  assert.deepEqual(call({ action: 'lesson', topicId: 'T2', token: kids[0] }).data, { title: '', videos: [] });
 });

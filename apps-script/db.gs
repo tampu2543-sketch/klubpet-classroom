@@ -20,26 +20,51 @@ function readTable(name) {
   return rows.map((row) => Object.fromEntries(header.map((column, i) => [column, row[i]])));
 }
 
-// เขียนทุกแถวกลับ ใช้กับตารางที่แก้หรือเพิ่มแถว ไม่ใช่ลบ และต้องเรียกภายใน once
-function writeTable(name, rows) {
+// เขียนแถวต่อเนื่องกัน เริ่มที่แถว firstRow ของชีต ต้องเรียกภายใน once หรือ locked
+function writeRows(name, firstRow, rows) {
   const values = rows.map((row) => TABLES[name].map((column) => row[column]));
-  openDb().getSheetByName(name).getRange(2, 1, values.length, TABLES[name].length).setValues(values);
+  openDb().getSheetByName(name).getRange(firstRow, 1, values.length, TABLES[name].length).setValues(values);
+}
+
+// เขียนทุกแถวกลับ ใช้กับตารางที่แก้หรือเพิ่มแถว ไม่ใช่ลบ
+function writeTable(name, rows) {
+  writeRows(name, 2, rows);
+}
+
+function appendRows(name, rows) {
+  writeRows(name, openDb().getSheetByName(name).getLastRow() + 1, rows);
+}
+
+function hasId(name, id) {
+  return !!openDb().getSheetByName(name).getRange('A:A').createTextFinder(id).matchEntireCell(true).findNext();
+}
+
+function isoAt(ms) {
+  return Utilities.formatDate(new Date(ms), 'Asia/Bangkok', "yyyy-MM-dd'T'HH:mm:ssXXX");
+}
+
+// กันสองคำขอเขียนชีตพร้อมกัน ให้ทำงานข้างในสั้นที่สุด
+function locked(write) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const result = write();
+    SpreadsheetApp.flush();
+    return result;
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 // เขียนทีละคำขอ ถ้าหน้าเว็บส่งคำขอเดิมซ้ำ จะคืนผลเดิมโดยไม่เขียนซ้ำ
 function once(requestId, write) {
   if (!/^[\w-]{8,80}$/.test(requestId)) throw userError('รหัสคำขอไม่ถูกต้อง');
   const cache = CacheService.getScriptCache();
-  const lock = LockService.getScriptLock();
-  lock.waitLock(30000);
-  try {
+  return locked(() => {
     const done = cache.get('done_' + requestId);
     if (done) return JSON.parse(done);
     const result = write();
-    SpreadsheetApp.flush();
     cache.put('done_' + requestId, JSON.stringify(result), 600);
     return result;
-  } finally {
-    lock.releaseLock();
-  }
+  });
 }

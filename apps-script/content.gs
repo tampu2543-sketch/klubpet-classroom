@@ -15,6 +15,14 @@ function topicList() {
     fullScore: t.full_score,
     published: t.published === true,
     videos: activeClips(t.topic_id).map((v) => ({ youtubeId: v.youtube_id, durationSec: v.duration_sec })),
+    missions: activeMissions(t.topic_id).map((m) => ({
+      missionId: m.mission_id,
+      type: m.type,
+      prompt: m.prompt,
+      required: m.required === true,
+      main: isMainWork(t, m),
+      questions: activeQuestions(m.mission_id).map((q) => ({ question: q.question, options: JSON.parse(q.options), answer: Number(q.answer) })),
+    })),
   }));
 }
 
@@ -25,9 +33,8 @@ function saveTopic(req) {
   if (!topic) throw userError('ไม่พบเรื่องนี้');
   const isTask = TASK_KINDS.includes(topic.kind);
   const clips = checkClips(req.videos);
-  const summary = String(req.summary || '').trim();
-  if (summary.length > 1000) throw userError('สรุปยาวเกิน 1,000 ตัวอักษร');
-  if (summary.startsWith('=')) throw userError('สรุปห้ามขึ้นต้นด้วยเครื่องหมาย =');
+  const missions = checkMissions(req.missions, topic);
+  const summary = String(req.summary || '').trim() && longText(req.summary, 'สรุป', 1000);
   if (![320, 480, 640].includes(req.imageSize)) throw userError('ขนาดภาพไม่ถูกต้อง');
   if (!isTask && !(Number.isInteger(req.fullScore) && req.fullScore >= 1 && req.fullScore <= 100)) throw userError('คะแนนเต็มต้องเป็นเลข 1 ถึง 100');
 
@@ -39,13 +46,23 @@ function saveTopic(req) {
     has_video: req.hasVideo === true,
     full_score: isTask ? topic.full_score : req.fullScore,
   };
+  if (next.full_score !== topic.full_score && readTable('TopicScores').some((s) => s.topic_id === req.topicId && s.score !== '')) {
+    throw userError('ให้คะแนนเรื่องนี้ไปแล้ว เปลี่ยนคะแนนเต็มไม่ได้');
+  }
   const videos = readTable('Videos');
   const clipIds = (rows) => rows.map((v) => v.youtube_id).join(' ');
   const oldClips = clipIds(videos.filter((v) => v.topic_id === req.topicId && v.active === true).sort((a, b) => a.sort - b.sort));
   const newClips = clipIds(clips);
 
-  const learners = readTable('Progress').filter((p) => p.topic_id === req.topicId && p.summary_first_at !== '').length;
-  if (learners && req.confirmed !== true && (next.has_video !== topic.has_video || newClips !== oldClips)) return { learners };
+  const plan = planMissions(topic, missions);
+  if (req.confirmed !== true) {
+    const videoChanged = next.has_video !== topic.has_video || newClips !== oldClips;
+    const learners = new Set([
+      ...(videoChanged ? readTable('Progress').filter((p) => p.topic_id === req.topicId && p.summary_first_at !== '') : []),
+      ...(plan.changedIds.size ? readTable('Submissions').filter((s) => plan.changedIds.has(s.mission_id)) : []),
+    ].map((row) => String(row.student_id))).size;
+    if (learners) return { learners };
+  }
 
   if (req.image) next.image_id = saveImage(req.image, req.topicId);
   const missing = [];
@@ -57,6 +74,11 @@ function saveTopic(req) {
   if (newClips !== oldClips) writeTable('Videos', replaceClips(videos, req.topicId, clips));
   const changes = Object.keys(next).filter((field) => next[field] !== topic[field]).map((field) => [field, topic[field], next[field]]);
   if (newClips !== oldClips) changes.push(['videos', oldClips, newClips]);
+  if (plan.log.length) {
+    writeTable('Missions', plan.missions);
+    writeTable('Questions', plan.questions);
+    changes.push(...plan.log);
+  }
   Object.assign(topic, next);
   writeTable('Topics', topics);
   if (changes.length) {
@@ -64,7 +86,7 @@ function saveTopic(req) {
       at: isoAt(Date.now()), topic_id: req.topicId, field, old_value: String(before), new_value: String(after),
     })));
   }
-  clearCached('Topics', 'Videos');
+  clearCached('Topics', 'Videos', 'Missions', 'Questions');
   return { published: next.published, missing };
 }
 
@@ -92,21 +114,101 @@ function replaceClips(videos, topicId, clips) {
   return videos;
 }
 
+const MISSION_TYPES = ['choice', 'short', 'image', 'sb3'];
+
+function checkMissions(list, topic) {
+  const missions = (Array.isArray(list) ? list : []).map((m, i) => {
+    const label = 'ภารกิจที่ ' + (i + 1) + ': ';
+    if (!MISSION_TYPES.includes(m.type)) throw userError(label + 'ชนิดไม่ถูกต้อง');
+    const questions = m.type === 'choice' ? checkQuestions(m.questions, label) : [];
+    return { missionId: m.missionId, main: m.main === true, type: m.type, prompt: longText(m.prompt, label + 'คำถามหรือคำสั่ง', 1000), required: m.required === true, questions };
+  });
+  if (missions.length > 20) throw userError('ใส่ได้ไม่เกิน 20 ภารกิจ');
+  if (topic.kind === 'worksheet') return missions.filter((m) => !m.main);
+  const main = { prompt: '', ...missions.find((m) => m.main), main: true, type: 'sb3', required: true, questions: [] };
+  return [main, ...(TASK_KINDS.includes(topic.kind) ? [] : missions.filter((m) => !m.main))];
+}
+
+function checkQuestions(list, label) {
+  if (!Array.isArray(list) || !list.length || list.length > 50) throw userError(label + 'ต้องมี 1 ถึง 50 ข้อ');
+  return list.map((q, i) => {
+    const place = label + 'ข้อ ' + (i + 1) + ' ';
+    const question = longText(q.question, place + 'คำถาม', 500);
+    const options = (Array.isArray(q.options) ? q.options : []).map((o) => String(o).trim()).filter(Boolean);
+    if (options.length < 2 || options.length !== q.options.length) throw userError(place + 'ต้องมีตัวเลือกอย่างน้อย 2 ตัว และห้ามเว้นว่าง');
+    if (!Number.isInteger(q.answer) || !options[q.answer]) throw userError(place + 'ยังไม่ได้เลือกเฉลย');
+    return { question, options: JSON.stringify(options), answer: String(q.answer) };
+  });
+}
+
+// ภารกิจที่เอาออกถูกปิดแต่งานที่ส่งแล้วยังอยู่ ข้อสอบที่แก้ได้รหัสใหม่ คำตอบเดิมจึงยังคู่กับคำถามเดิม
+function planMissions(topic, wanted) {
+  const missions = readTable('Missions');
+  const questions = readTable('Questions');
+  const log = [];
+  const changedIds = new Set();
+  const old = missions.filter((m) => m.topic_id === topic.topic_id && m.active === true);
+  const kept = new Set();
+  wanted.forEach((want, i) => {
+    let mission = old.find((m) => (want.main ? isMainWork(topic, m) : m.mission_id === want.missionId && m.type === want.type && !isMainWork(topic, m)) && !kept.has(m));
+    const isNew = !mission;
+    if (isNew) {
+      mission = { mission_id: 'M' + nextNumber(missions.map((m) => m.mission_id)), topic_id: topic.topic_id, type: want.type, counts_e1: want.main && topic.kind === 'practice' };
+      missions.push(mission);
+      log.push(['missions', '', mission.mission_id + ' ' + want.type]);
+    }
+    kept.add(mission);
+    const values = { sort: i + 1, prompt: want.prompt || mission.prompt || 'ส่งไฟล์สแครช .sb3 ของ' + topic.title, required: want.required, active: true };
+    for (const field of ['prompt', 'required']) {
+      if (!isNew && mission[field] !== values[field]) {
+        log.push([mission.mission_id + '.' + field, mission[field], values[field]]);
+        changedIds.add(mission.mission_id);
+      }
+    }
+    if (!isNew && mission.sort !== values.sort) log.push([mission.mission_id + '.sort', mission.sort, values.sort]);
+    Object.assign(mission, values);
+
+    const same = (q) => q.question + q.options + q.answer;
+    const active = questions.filter((q) => q.parent_id === mission.mission_id && q.active === true).sort((a, b) => a.sort - b.sort);
+    if (active.map(same).join('\n') === want.questions.map(same).join('\n')) return;
+    if (!isNew) changedIds.add(mission.mission_id);
+    log.push([mission.mission_id + '.questions', active.map((q) => q.question_id).join(' '), want.questions.length + ' ข้อ']);
+    active.forEach((q) => { q.active = false; });
+    want.questions.forEach((q, n) => questions.push({
+      question_id: 'Q' + nextNumber(questions.map((x) => x.question_id)), parent_id: mission.mission_id, sort: n + 1, type: 'choice', ...q, active: true,
+    }));
+  });
+  old.filter((m) => !kept.has(m)).forEach((m) => {
+    m.active = false;
+    changedIds.add(m.mission_id);
+    log.push(['missions', m.mission_id + ' ' + m.type, '']);
+  });
+  return { missions, questions, log, changedIds };
+}
+
+function filesFolder() {
+  const folderId = getSetting('files_folder').match(/[\w-]{25,}/);
+  if (!folderId) throw userError('ยังไม่ได้ตั้งโฟลเดอร์เก็บไฟล์ในแท็บ Settings');
+  return DriveApp.getFolderById(folderId[0]);
+}
+
+function fileData(fileId) {
+  const blob = DriveApp.getFileById(fileId).getBlob();
+  return 'data:' + blob.getContentType() + ';base64,' + Utilities.base64Encode(blob.getBytes());
+}
+
 function saveImage(dataUrl, topicId) {
   const [head, content] = String(dataUrl).split(';base64,');
   const type = head.replace('data:', '');
   if (!content || !['image/jpeg', 'image/png', 'image/svg+xml'].includes(type)) throw userError('ไฟล์นี้ไม่ใช่รูปภาพ');
   if (content.length > 4e6) throw userError('รูปใหญ่เกินไป');
-  const folderId = getSetting('files_folder').match(/[\w-]{25,}/);
-  if (!folderId) throw userError('ยังไม่ได้ตั้งโฟลเดอร์เก็บไฟล์ในแท็บ Settings');
   const blob = Utilities.newBlob(Utilities.base64Decode(content), type, topicId + '-อินโฟกราฟิก.' + type.split(/[/+]/)[1]);
-  return DriveApp.getFolderById(folderId[0]).createFile(blob).getId();
+  return filesFolder().createFile(blob).getId();
 }
 
 // ไฟล์ในไดรฟ์ไม่แชร์สาธารณะ จึงส่งภาพผ่านหลังบ้านหลังตรวจสิทธิ์
 function image(topicId, user) {
   const { topic } = openTopic(topicId, user);
   if (!topic.image_id) throw userError('เรื่องนี้ยังไม่มีภาพ');
-  const blob = DriveApp.getFileById(topic.image_id).getBlob();
-  return { data: 'data:' + blob.getContentType() + ';base64,' + Utilities.base64Encode(blob.getBytes()) };
+  return { data: fileData(topic.image_id) };
 }

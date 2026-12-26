@@ -33,7 +33,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .btn[disabled] { opacity: .5; cursor: wait; }
 .btn-pink { background: var(--pink); color: #fff; border-color: var(--pink-dark); box-shadow: 0 3px 0 var(--pink-dark); }
 .btn-blue { background: var(--blue); color: #fff; border-color: var(--blue-dark); box-shadow: 0 3px 0 var(--blue-dark); }
-input:not([type=checkbox], [type=file]), select, textarea {
+input:not([type=checkbox], [type=radio], [type=file]), select, textarea {
   width: 100%; border: 2px solid var(--line); border-radius: 12px; padding: 8px 12px; background: #fff;
 }
 input[type=checkbox] { width: 22px; height: 22px; vertical-align: middle; }
@@ -129,6 +129,38 @@ button.pill[disabled] { cursor: default; }
 .topic-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 44px; padding: 8px 12px; border: 2px solid transparent; border-radius: 12px; background: #F6EBD2; text-align: left; cursor: pointer; }
 .topic-row.on { border-color: var(--blue); background: #EAF5FE; font-weight: 600; }
 
+/* ภารกิจ */
+fieldset { border: 2px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 0; min-width: 0; }
+legend { font-weight: 600; }
+input[type=radio] { width: 22px; height: 22px; flex: none; padding: 0; accent-color: var(--blue); }
+.option { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 400; cursor: pointer; }
+.option:has(:checked) { background: var(--sky); border-radius: 10px; }
+.right { color: #1E6B37; font-weight: 600; }
+.wrong { color: #8A1D55; font-weight: 600; }
+.versions { margin: 0; padding-left: 20px; overflow-wrap: anywhere; }
+.mission-edit { background: #F6EBD2; border-radius: 12px; padding: 12px; }
+.question { border: 2px solid var(--line); border-radius: 12px; padding: 10px; background: #fff; gap: 8px; }
+.line { display: flex; align-items: center; gap: 8px; }
+summary { cursor: pointer; font-weight: 600; min-height: 44px; align-content: center; }
+
+/* กรอกคะแนนและตรวจชิ้นงาน */
+.score-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 0 24px; }
+.score-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) 74px auto 62px; gap: 8px; align-items: center; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+.score-row:focus-within { background: var(--sky); }
+.score-row input { text-align: center; font-weight: 700; padding: 6px 4px; }
+.score-row input.bad { border-color: #C0262D; background: #FDECEC; }
+.grade { display: grid; gap: 14px; align-items: start; }
+.student-list { max-height: 620px; overflow: auto; padding: 8px; }
+.student { display: flex; justify-content: space-between; align-items: center; gap: 6px; width: 100%; min-height: 44px; border: 0; background: none; padding: 6px 8px; border-radius: 8px; cursor: pointer; text-align: left; }
+.student.on { background: var(--sky); font-weight: 700; }
+.choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.choices button { min-width: 44px; min-height: 44px; padding: 6px 10px; border-radius: 10px; border: 2px solid var(--line); background: #fff; font-weight: 600; cursor: pointer; }
+.choices button.on { background: var(--blue); border-color: var(--blue-dark); color: #fff; }
+.dimensions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 10px; }
+.dimensions .choices { display: grid; grid-template-columns: repeat(4, 1fr); }
+.dimensions .choices button { padding: 6px 2px; font-size: 14px; }
+.result { font-size: 18px; font-weight: 700; color: var(--pink-dark); }
+
 /* หน้าล็อกอิน */
 .login-wrap { padding: 24px 16px; display: grid; place-items: center; flex: 1; }
 .login-card {
@@ -172,6 +204,7 @@ button.pill[disabled] { cursor: default; }
   .login-brand { border-bottom: 0; border-right: 3px solid var(--wood-dark); }
 }
 @media (min-width: 900px) {
+  .grade { grid-template-columns: 290px minmax(0, 1fr); }
   .manage { grid-template-columns: minmax(280px, 1fr) minmax(0, 1.6fr); }
   .body { grid-template-columns: 232px minmax(0, 1fr); gap: 20px; padding: 20px; align-items: start; }
   .nav { display: grid; }

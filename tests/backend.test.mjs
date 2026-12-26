@@ -1,41 +1,8 @@
-// ทดสอบล็อกอิน สิทธิ์ และรายชื่อนักเรียน
+// ทดสอบล็อกอิน สิทธิ์ รายชื่อนักเรียน บทเรียน และการดูวิดีโอ
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CLIENT_ID, system, TEACHER } from './fake-google.mjs';
-
-const claimsFor = (email, extra = {}) => ({
-  aud: CLIENT_ID,
-  iss: 'https://accounts.google.com',
-  exp: String(Math.floor(Date.now() / 1000) + 600),
-  email,
-  email_verified: 'true',
-  hd: 'klubpet.ac.th',
-  ...extra,
-});
-
-let requests = 0;
-const kid = (n, extra = {}) => ({ studentId: `100${n}`, name: `เด็ก ${n}`, nickname: '', email: `kid${n}@klubpet.ac.th`, className: 'ป.4/1', password: `secret-${n}`, ...extra });
-
-function classroom() {
-  const sys = system();
-  sys.run('createTables(openDb())');
-  const google = (email, extra) => {
-    sys.google.claims = claimsFor(email, extra);
-    return sys.call({ action: 'loginGoogle', idToken: 'x', requestId: `request-${++requests}`, device: 'tablet' });
-  };
-  const password = (email, pass) => sys.call({ action: 'loginPassword', email, password: pass, requestId: `request-${++requests}` });
-  const teacher = google(TEACHER).data.token;
-  const asTeacher = (action, data = {}) => sys.call({ action, token: teacher, requestId: `request-${++requests}`, ...data });
-  return { ...sys, google, password, asTeacher };
-}
-
-function withKids(rows = [kid(1), kid(2)]) {
-  const room = classroom();
-  assert.equal(room.asTeacher('createClass', { name: 'ป.4/1', subject: 'วิทยาการคำนวณ' }).ok, true);
-  const reply = room.asTeacher('importStudents', { rows, inSample: true });
-  assert.equal(reply.ok, true, reply.error);
-  return room;
-}
+import { system, TEACHER } from './fake-google.mjs';
+import { kid, classroom, withKids, PICTURE, CLIP, CLIP2, withVideo } from './room.mjs';
 
 test('แยกครู นักเรียน และคนที่ไม่มีในรายชื่อ จากอีเมลในโทเค็น', () => {
   const { google } = withKids();
@@ -149,35 +116,6 @@ test('สร้างห้องชื่อและวิชาซ้ำไ�
   assert.equal(asTeacher('createClass', { name: 'ป.4/2', subject: 'วิทยาการคำนวณ' }).data.classId, 'C2');
   assert.equal(table('Classes').length, 2);
 });
-
-const PICTURE = 'data:image/jpeg;base64,' + Buffer.from('picture').toString('base64');
-const CLIP = { youtubeId: 'abcdefghijk', durationSec: 100.6 };
-const CLIP2 = { youtubeId: 'zzzzzzzzzzz', durationSec: 50 };
-
-// ก่อนเรียนไม่มีวิดีโอ ตอน 1 มีหนึ่งคลิป นักเรียนทุกคนผ่านก่อนเรียนแล้ว
-function withVideo() {
-  const room = withKids();
-  const save = (topicId, data) => {
-    const reply = room.asTeacher('saveTopic', { topicId, title: 'เรื่อง ' + topicId, summary: 'สรุป', imageSize: 480, fullScore: 10, hasVideo: false, videos: [], ...data });
-    assert.equal(reply.ok, true, reply.error);
-    return reply.data;
-  };
-  assert.deepEqual(save('T0', { image: PICTURE }), { published: true, missing: [] });
-  save('T1', { hasVideo: true, videos: [CLIP] });
-  const step = (token, action, topicId, extra) => room.call({ action, token, topicId, requestId: `request-${++requests}`, ...extra });
-  const kids = [1, 2].map((n) => room.password(`kid${n}@klubpet.ac.th`, `secret-${n}`).data.token);
-  kids.forEach((token) => { step(token, 'viewSummary', 'T0'); step(token, 'accept', 'T0'); });
-  const states = (token) => room.call({ action: 'lessons', token }).data.map((t) => t.state).join(' ');
-  const lesson = (token) => room.call({ action: 'lesson', topicId: 'T1', token }).data;
-  const videoId = lesson(kids[0]).videos[0].videoId;
-  const state = (maxSec, extra = {}) => ({ lastSec: maxSec, maxSec, views: 1, watchedSec: maxSec, skipAttempts: 0, done: false, ...extra });
-  const watch = (token, req) => room.call({ action: 'watch', token, videoId, batchId: `batch-${++requests}xx`, state: state(0), events: [], ...req });
-  // ย้อนเวลาที่บันทึกล่าสุด เหมือนเวลาผ่านไปแล้ว
-  const passed = (sec) => {
-    for (const row of room.sheets.get('VideoProgress').rows.slice(1)) row[9] = new Date(Date.now() - sec * 1000 + 7 * 3600e3).toISOString().slice(0, 19) + '+07:00';
-  };
-  return { ...room, save, step, states, kids, lesson, videoId, state, watch, passed };
-}
 
 test('บันทึกการดูแยกรายคน และเปิดใหม่ได้จุดเดิม', () => {
   const { kids, lesson, watch, state, table } = withVideo();

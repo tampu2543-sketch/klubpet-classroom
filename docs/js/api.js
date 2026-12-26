@@ -5,8 +5,8 @@ const MAX_TRIES = 5;
 const TOKEN_KEY = 'token_' + ENV;
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function callApi(action, data = {}) {
-  const body = JSON.stringify({ ...data, action, token: sessionStorage.getItem(TOKEN_KEY) });
+async function callApi(action, data = {}, token = sessionStorage.getItem(TOKEN_KEY)) {
+  const body = JSON.stringify({ ...data, action, token });
   for (let tries = 1; ; tries++) {
     const reply = await send(body);
     if (reply.ok) return reply.data;

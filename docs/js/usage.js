@@ -37,12 +37,38 @@ function deviceSummary(accesses) {
 function studentUsage(student, lessons, accesses, videos) {
   return [
     studentLessons(student, lessons),
+    studentWork(student, lessons),
     el('section', { className: 'panel stack' }, el('h3', {}, `การดูวิดีโอ: ${student.name}`),
       videos.length ? table(['เรื่อง', 'ดู (ครั้ง)', 'นาที', 'กรอข้าม', 'เริ่มดู', 'ดูจบรอบแรก', 'ดูล่าสุด'],
         videos.map((v) => [v.title, String(v.views), minutes(v.watchedSec), String(v.skipAttempts), showTime(v.firstAt), showTime(v.doneAt), showTime(v.lastAt)])) : 'ยังไม่ได้ดูวิดีโอ'),
     el('section', { className: 'panel stack' }, el('h3', {}, `วันเวลาที่เข้าใช้: ${student.name}`),
       accesses.length ? table(['วันเวลา', 'อุปกรณ์'], accesses.map((a) => [showTime(a.at), DEVICE_NAMES[a.device]])) : 'ยังไม่เคยเข้าใช้'),
   ];
+}
+
+const E1_PASS = 64;
+
+// คะแนนและงานทุกฉบับ แก้คะแนนที่หน้ากรอกคะแนนหรือตรวจชิ้นงาน ซึ่งใช้ข้อมูลชุดเดียวกัน
+function studentWork(student, lessons) {
+  const page = loadPage(async (box) => {
+    const { scores, submissions } = await callApi('studentWork', { studentId: student.studentId });
+    const show = (s) => (!s ? '-' : s.notSubmitted ? 'ไม่ส่ง' : s.score === '' ? '-' : `${s.score}/${s.full}`);
+    const e1 = lessons.filter((l) => !isTask(l)).map((l) => scores[l.topicId]?.score).filter((score) => score > 0 || score === 0);
+    const points = sum(e1);
+    const title = new Map(lessons.map((l) => [l.topicId, l.title]));
+    box.replaceChildren(
+      el('section', { className: 'panel stack' }, el('h3', {}, `คะแนน: ${student.name}`),
+        table(['เรื่อง', 'คะแนน', 'ดาวงาน', 'ดาวโบนัส', ''], lessons.map((l) => [l.title, show(scores[l.topicId]), l.workStars === '' ? '-' : String(l.workStars), String(l.bonusStars),
+          linkButton(l.kind === 'worksheet' ? '#grid/' + l.topicId : `#grade/${l.topicId}/${student.studentId}`, 'แก้คะแนน', '')])),
+        el('p', {}, `E1 รวม ${points}/${E1_FULL} · มีคะแนน ${e1.length}/6 ตอน${e1.length === 6 ? (points >= E1_PASS ? ` · ถึงเกณฑ์ ${E1_PASS}` : ` · ยังไม่ถึงเกณฑ์ ${E1_PASS}`) : ''}`)),
+      el('section', { className: 'panel stack' }, el('h3', {}, `ประวัติการส่ง: ${student.name}`), el('small', {}, 'ทุกครั้งที่ส่งจะเก็บไว้ ไม่เขียนทับของเดิม'),
+        ...(submissions.length ? submissions.map((s) => el('div', { className: 'question stack' },
+          el('b', {}, `${title.get(s.topicId)} · ${MISSION_NAMES[s.type]} · ฉบับที่ ${s.version}`), el('small', {}, `${showTime(s.at)} · ${s.prompt}`),
+          s.text ? el('p', { className: 'summary-text' }, s.text) : '',
+          ...s.answers.map((a, i) => el('p', {}, `${i + 1}. ${a.question}: ${a.answer} `, el('span', { className: a.correct ? 'right' : 'wrong' }, a.correct ? '✓ ถูก' : '✗ ยังไม่ถูก'))),
+          s.hasFile ? downloadButton(s, student.studentId, 'ดาวน์โหลด ' + s.fileName) : '')) : ['ยังไม่ได้ส่งงาน'])));
+  });
+  return page;
 }
 
 // สถานะรายเรื่อง และปลดล็อกให้คนที่ติดจริง

@@ -126,6 +126,15 @@ function cleanText(value, label) {
   return text;
 }
 
+// ข้อความยาวที่ขึ้นบรรทัดใหม่ได้
+function longText(value, label, max) {
+  const text = String(value === undefined ? '' : value).trim();
+  if (!text) throw userError('ยังไม่ได้ใส่' + label);
+  if (text.length > max) throw userError(label + 'ยาวเกิน ' + max + ' ตัวอักษร');
+  if (text.startsWith('=')) throw userError(label + 'ห้ามขึ้นต้นด้วยเครื่องหมาย =');
+  return text;
+}
+
 // เลขถัดไปของรหัสอย่าง C1 หรือ S01
 function nextNumber(codes) {
   return Math.max(0, ...codes.map((code) => Number(String(code).slice(1)) || 0)) + 1;

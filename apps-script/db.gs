@@ -26,7 +26,11 @@ function readCached(name) {
   const cached = cache.get('table_' + name);
   if (cached) return JSON.parse(cached);
   const rows = readTable(name);
-  cache.put('table_' + name, JSON.stringify(rows), 60);
+  try {
+    cache.put('table_' + name, JSON.stringify(rows), 60);
+  } catch (err) {
+    console.log('ตาราง ' + name + ' ใหญ่เกินแคช 100 KB จึงอ่านจากชีตทุกครั้ง');
+  }
   return rows;
 }
 

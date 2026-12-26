@@ -61,6 +61,7 @@ function starText(topic) {
   if (topic.kind === 'pretest_work') return '-';
   const total = sum(topic.stars);
   if (total) return `${total} ดาว`;
+  if (waitsForScore(topic)) return 'ส่งแล้ว รอตรวจ';
   return topic.state === 'learning' && topic.hasVideo ? 'รอดูจบ' : '-';
 }
 
@@ -75,17 +76,18 @@ function lessonsPage() {
 }
 
 function topicCard(topic, previous) {
-  const watching = topic.state === 'learning' && topic.hasVideo;
+  const watching = topic.state === 'learning' && topic.hasVideo && !topic.videoDone;
   const open = ['done', 'learning', 'new'].includes(topic.state);
   const parts = isTask(topic) ? ['โจทย์', topic.hasVideo && 'วิดีโอ', 'ส่งงาน']
     : ['สรุป', topic.hasVideo && 'วิดีโอ', topic.kind === 'worksheet' ? 'ใบงานกระดาษ' : 'ชิ้นงานฝึกปฏิบัติ'];
   return el('article', { className: 'panel stack topic ' + topic.state },
     el('div', { className: 'topic-top' }, el('span', { className: 'num-badge' }, badge(topic)),
-      el('div', {}, el('h3', {}, topic.title), el('small', {}, watching ? `ดูวิดีโอแล้ว ${clock(topic.watchedSec)} จาก ${clock(topic.totalSec)}` : parts.filter(Boolean).join(' · ')))),
+      el('div', {}, el('h3', {}, topic.title), el('small', {}, watching ? `ดูวิดีโอแล้ว ${clock(topic.watchedSec)} จาก ${clock(topic.totalSec)}` : topic.state === 'learning' && topic.learned ? 'เหลือส่งงาน' : parts.filter(Boolean).join(' · ')))),
     watching ? bar(topic.watchedSec, topic.totalSec) : '',
     el('div', { className: 'row spread' }, pill(STATES[topic.state]),
       sum(topic.stars) ? el('span', { className: 'got' }, star(), `${sum(topic.stars)} ดาว`) : '',
       open ? linkButton('#lesson/' + topic.topicId, { done: 'ทบทวน', learning: 'เรียนต่อ', new: 'เริ่มเรียน' }[topic.state], topic.state === 'done' ? '' : 'btn-blue') : ''),
+    waitsForScore(topic) ? el('small', {}, 'ส่งงานแล้ว รอตรวจ') : '',
     topic.state === 'locked' ? el('p', { className: 'lock-note' }, `เรียน "${previous.title}" ให้จบก่อน`) : '');
 }
 
@@ -101,20 +103,21 @@ function lessonPage(topicId) {
 
   function firstStep() {
     if (!lesson.opened || lesson.done || (isTask(lesson) && !lesson.accepted)) return 'summary';
-    return lesson.hasVideo ? 'video' : 'mission';
+    if (lesson.learned) return 'mission';
+    return lesson.hasVideo ? 'video' : 'summary';
   }
 
   const canOpen = {
     summary: () => true,
     video: () => teacher || !isTask(lesson) || lesson.accepted,
-    mission: () => teacher || lesson.done,
+    mission: () => teacher || lesson.learned,
   };
 
   function showStep(name) {
     closePage(); // หยุดและบันทึกวิดีโอที่ค้างอยู่
     const names = ['summary', ...(lesson.hasVideo ? ['video'] : []), 'mission'];
     const labels = { summary: isTask(lesson) ? 'โจทย์' : 'สรุป', video: 'วิดีโอ', mission: isTask(lesson) ? 'ส่งงาน' : 'ภารกิจ' };
-    const finished = { summary: lesson.opened, video: lesson.videoDone, mission: false };
+    const finished = { summary: lesson.opened, video: lesson.videoDone, mission: lesson.done };
     page.replaceChildren(
       el('p', {}, el('a', { href: teacher ? '#manage' : '#lessons' }, teacher ? '‹ กลับไปจัดการเรื่องเรียน (หน้านี้คือหน้าที่นักเรียนเห็น)' : '‹ กลับไปรายการเรื่อง')),
       el('h2', {}, isTask(lesson) ? lesson.title : `ตอนที่ ${lesson.sort} ${lesson.title}`),
@@ -175,12 +178,10 @@ function lessonPage(topicId) {
     return box;
   }
 
-  // การส่งงานจริงมาในเฟส 5 ตอนนี้บอกสิ่งที่ต้องทำและพาไปเรื่องถัดไป
-  function missionStep() {
-    return el('section', { className: 'panel stack' }, el('h3', {}, lesson.kind === 'worksheet' ? 'ทำใบงานกระดาษที่คุณครูแจก' : 'ส่วนส่งงานกำลังจัดทำ'),
-      lesson.videoDone ? el('p', { className: 'got' }, star(), 'ดูวิดีโอครบแล้ว ได้ 10 ดาว') : '',
-      lesson.nextId ? el('div', {}, linkButton('#lesson/' + lesson.nextId, 'ไปเรื่องต่อไป')) : el('p', {}, 'เรื่องต่อไปยังไม่เปิด'));
-  }
+  const missionStep = () => missionStage(lesson, async () => {
+    lesson = await callApi('lesson', { topicId });
+    return lesson;
+  });
 
   page = loadPage((box) => { page = box; return load(); });
   return page;

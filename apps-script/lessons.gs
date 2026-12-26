@@ -14,14 +14,23 @@ function progressOf(studentId, rows = readTable('Progress')) {
   return new Map(rows.filter((p) => String(p.student_id) === studentId).map((p) => [p.topic_id, p]));
 }
 
-// เรื่องถัดไปเปิดเมื่อเรื่องก่อนหน้าจบ หรือครูปลดล็อก เรื่องที่เคยเปิดแล้วไม่ล็อกกลับ
-// เฟส 5 จะเพิ่มเงื่อนไขว่าต้องส่งภารกิจที่บังคับครบด้วย
-function topicStates(topics, progress) {
+// เรียนส่วนเนื้อหาครบแล้ว จึงทำภารกิจได้
+function isLearned(topic, mine) {
+  return !!mine && (mine.video_done_at !== '' || (topic.has_video !== true && mine.accepted_at !== ''));
+}
+
+// เรื่องที่มีภารกิจบังคับในเว็บ ใบงานกระดาษไม่นับ จึงไม่ต้องรอครูกรอกคะแนน
+function topicsWithRequired() {
+  return new Set(readCached('Missions').filter((m) => m.active === true && m.required === true).map((m) => m.topic_id));
+}
+
+// จบเรื่องเมื่อเรียนเนื้อหาและส่งภารกิจที่บังคับครบ เรื่องถัดไปจึงเปิด หรือครูปลดล็อก เรื่องที่เคยเปิดแล้วไม่ล็อกกลับ
+function topicStates(topics, progress, withRequired = topicsWithRequired()) {
   let previousDone = true;
   return topics.map((topic) => {
     const mine = progress.get(topic.topic_id);
     const opened = !!mine && mine.summary_first_at !== '';
-    const done = !!mine && (mine.video_done_at !== '' || (topic.has_video !== true && mine.accepted_at !== ''));
+    const done = isLearned(topic, mine) && (mine.missions_done_at !== '' || !withRequired.has(topic.topic_id));
     let state = done ? 'done' : opened ? 'learning' : 'new';
     if (topic.published !== true) state = 'draft';
     else if (state === 'new' && !previousDone && !(mine && mine.unlocked_at)) state = 'locked';
@@ -41,7 +50,10 @@ function openTopic(topicId, user) {
 
 function lessons(user) {
   const watched = new Map(readTable('VideoProgress').filter((p) => String(p.student_id) === user.studentId).map((p) => [p.video_id, p.max_sec]));
+  const sent = submissionsOf(user.studentId).map((s) => s.mission_id);
+  const missions = readCached('Missions');
   return topicStates(sortedTopics(), progressOf(user.studentId)).map(({ topic, mine, state }) => {
+    const mainIds = missions.filter((m) => m.topic_id === topic.topic_id && isMainWork(topic, m)).map((m) => m.mission_id);
     const clips = topic.has_video === true && state !== 'draft' ? activeClips(topic.topic_id) : [];
     return {
       topicId: topic.topic_id,
@@ -53,24 +65,31 @@ function lessons(user) {
       videoDone: !!mine && mine.video_done_at !== '',
       watchedSec: clips.reduce((sum, v) => sum + (watched.get(v.video_id) || 0), 0),
       totalSec: clips.reduce((sum, v) => sum + v.duration_sec, 0),
+      learned: isLearned(topic, mine),
+      workSent: sent.some((id) => mainIds.includes(id)),
+      graded: !!mine && mine.work_stars !== '',
       stars: ['video_stars', 'work_stars', 'bonus_stars'].map((column) => (mine && mine[column]) || 0),
     };
   });
 }
 
 function lesson(topicId, user) {
-  const { topic, mine, state, next } = openTopic(topicId, user);
+  let { topic, mine, state, next } = openTopic(topicId, user);
   const student = user.role === 'student';
   const clips = topic.has_video === true ? clipStates(topicId, user) : [];
   if (student) clips.filter((c) => c.open).forEach((c) => markOpened(user.studentId, c.videoId));
 
-  // ดูครบทุกคลิปแล้วแต่ยังไม่ได้บันทึก เช่น ครูลบคลิปสุดท้ายออก
-  let videoDone = !!mine && mine.video_done_at !== '';
-  if (student && !videoDone && clips.length && clips.every((c) => c.progress.done)) {
-    locked(() => finishVideos(user.studentId, topicId));
-    videoDone = true;
-  }
-  const done = state === 'done' || videoDone;
+  // ทำครบแล้วแต่ยังไม่ได้บันทึก เช่น ครูลบคลิปหรือภารกิจที่เหลืออยู่ออก
+  const videoLeft = student && (!mine || mine.video_done_at === '') && clips.length > 0 && clips.every((c) => c.progress.done);
+  if (videoLeft) locked(() => finishVideos(user.studentId, topicId));
+  const submissions = student ? submissionsOf(user.studentId) : [];
+  const missionsLeft = student && (!mine || mine.missions_done_at === '') && topicsWithRequired().has(topicId)
+    && allRequiredSent(topicId, new Set(submissions.map((s) => s.mission_id)));
+  if (missionsLeft) locked(() => finishMissions(user.studentId, topicId));
+  if (videoLeft || missionsLeft) ({ mine, state, next } = openTopic(topicId, user));
+
+  const done = state === 'done';
+  const learned = isLearned(topic, mine);
   return {
     topicId,
     kind: topic.kind,
@@ -82,8 +101,12 @@ function lesson(topicId, user) {
     hasVideo: topic.has_video === true,
     opened: !!mine && mine.summary_first_at !== '',
     accepted: !!mine && mine.accepted_at !== '',
-    videoDone,
+    videoDone: !!mine && mine.video_done_at !== '',
+    learned,
+    workStars: mine ? mine.work_stars : '',
+    bonusStars: (mine && mine.bonus_stars) || 0,
     done,
+    missions: learned || !student ? missionList(topic, submissions) : [],
     videos: clips,
     nextId: done && next && next.topic.published === true ? next.topic.topic_id : '',
   };

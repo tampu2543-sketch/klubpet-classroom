@@ -1,4 +1,4 @@
-// หน้าครู: จัดการเรื่องเรียน ชื่อ สรุป ภาพ วิดีโอ และคะแนนเต็ม ตัวจัดการภารกิจมาในเฟส 5
+// หน้าครู: จัดการเรื่องเรียน ชื่อ สรุป ภาพ วิดีโอ และคะแนนเต็ม ส่วนภารกิจอยู่ใน mission-edit.js
 
 const E1_FULL = 80;
 
@@ -21,7 +21,7 @@ function managePage() {
         ...topics.map((t) => el('button', { type: 'button', className: 'topic-row' + (t.topicId === topicId ? ' on' : ''), onclick: () => show(t.topicId) },
           el('span', {}, `${badge(t)} ${t.title}`), pill(t.published ? ['เผยแพร่แล้ว', 'p-ok'] : ['ฉบับร่าง', 'p-todo']))),
         el('p', { className: total === E1_FULL ? 'muted' : 'message' }, `คะแนนเต็มตอน 1–6 รวม ${total}${total === E1_FULL ? '' : ` (ควรรวมได้ ${E1_FULL})`}`),
-        ENV === 'test' ? sampleButton(show) : '');
+        ...(ENV === 'test' ? [sampleButton(show), loadTestButton()] : []));
       page.replaceChildren(el('div', { className: 'manage' }, list, topicEditor(topics.find((t) => t.topicId === topicId), show)));
     };
     await show();
@@ -34,7 +34,7 @@ function sampleButton(show) {
     await saveApi('fillSampleLessons');
     await show();
   }) }, 'ใส่เนื้อหาตัวอย่าง');
-  return el('div', { className: 'rule stack' }, el('small', {}, 'เฉพาะระบบทดลอง: ใส่สรุป ภาพ และคลิปตัวอย่างในชิ้นงานก่อนเรียนและตอน 1–3 แทนของเดิม'), button, message);
+  return el('div', { className: 'rule stack' }, el('small', {}, 'เฉพาะระบบทดลอง: ใส่สรุป ภาพ คลิป และภารกิจตัวอย่างในชิ้นงานก่อนเรียนและตอน 1–3 แทนของเดิม'), button, message);
 }
 
 function topicEditor(topic, show) {
@@ -47,6 +47,7 @@ function topicEditor(topic, show) {
   const hasVideo = el('select', {}, el('option', { value: 'yes' }, 'มีวิดีโอ'), el('option', { value: 'no' }, 'ไม่มีวิดีโอ'));
   hasVideo.value = topic.hasVideo ? 'yes' : 'no';
   const clips = clipEditor(topic.videos, () => changed());
+  const missions = missionEditor(topic, () => changed());
   const file = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp' });
   const picture = el('div', {}, topic.imageId ? topicImage(topic) : el('p', { className: 'muted' }, 'ยังไม่มีภาพ'));
   const message = el('p', { className: 'message', role: 'status' });
@@ -86,12 +87,12 @@ function topicEditor(topic, show) {
     busy(save, message, 'กำลังบันทึก...', async () => {
       const reply = await saveApi('saveTopic', {
         topicId: topic.topicId, title: title.value, summary: summary.value, imageSize: Number(size.value), fullScore: Number(fullScore.value),
-        hasVideo: hasVideo.value === 'yes', videos: clips.list, image, confirmed,
+        hasVideo: hasVideo.value === 'yes', videos: clips.list, missions: missions.read(), image, confirmed,
       });
       if (reply.learners) {
         confirmed = true;
-        save.textContent = 'ยืนยันการเปลี่ยนวิดีโอ';
-        return `มีนักเรียนเรียนเรื่องนี้แล้ว ${reply.learners} คน ถ้าเปลี่ยนวิดีโอ นักเรียนจะได้เรียนไม่เหมือนกัน กดยืนยันถ้าต้องการเปลี่ยน`;
+        save.textContent = 'ยืนยันการเปลี่ยน';
+        return `มีนักเรียนเรียนหรือส่งงานเรื่องนี้แล้ว ${reply.learners} คน ถ้าเปลี่ยนวิดีโอหรือภารกิจ นักเรียนจะได้เรียนไม่เหมือนกัน งานและคำตอบเดิมยังเก็บไว้ กดยืนยันถ้าต้องการเปลี่ยน`;
       }
       await show(topic.topicId);
       return '';
@@ -104,7 +105,7 @@ function topicEditor(topic, show) {
     task ? '' : el('label', {}, 'คะแนนเต็มของตอนนี้', fullScore),
     task ? '' : el('label', {}, 'สรุปสั้น ๆ', summary),
     el('div', { className: 'row' }, el('label', {}, task ? 'อินโฟกราฟิกโจทย์' : 'อินโฟกราฟิก', file), el('label', {}, 'ขนาดภาพ', size)), picture,
-    el('label', {}, 'วิดีโอของเรื่องนี้', hasVideo), clips.box,
+    el('label', {}, 'วิดีโอของเรื่องนี้', hasVideo), clips.box, missions.box,
     topic.published ? '' : el('p', { className: 'rule' }, `ฉบับร่าง นักเรียนยังไม่เห็น เมื่อบันทึก${task ? 'ภาพโจทย์' : 'สรุปหรือภาพ'}และวิดีโอครบแล้ว จะเผยแพร่ให้เอง`),
     message, el('div', { className: 'row' }, save, linkButton('#lesson/' + topic.topicId, 'ดูหน้าที่นักเรียนเห็น', '')));
 }

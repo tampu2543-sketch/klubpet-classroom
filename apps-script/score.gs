@@ -1,0 +1,157 @@
+// คะแนนของครู: E1 เป็นตัวเลขรายตอน ก่อนเรียนและโครงงานใช้รูบริก เก็บประวัติการแก้ทุกครั้ง
+
+const RUBRIC_FULL = 16;
+const DIMENSIONS = ['d1', 'd2', 'd3', 'd4'];
+
+// ส่งงานแล้วได้อย่างน้อย 5 ดาว ไม่ส่งได้ 0 ดาว ครูยังไม่ให้คะแนนยังไม่มีดาว
+function workStars(score, full, sent) {
+  if (score === '') return '';
+  return sent ? Math.max(5, Math.round((score / full) * 10)) : 0;
+}
+
+function currentRubric() {
+  const rows = readTable('Rubrics');
+  const version = Math.max(...rows.map((r) => r.version));
+  return rows.filter((r) => r.version === version).sort((a, b) => a.dimension - b.dimension);
+}
+
+// ฉบับของชิ้นงานหลักที่แต่ละคนส่ง เรียงจากเก่าไปใหม่
+function mainSubmissions(topic) {
+  const ids = new Set(readTable('Missions').filter((m) => m.topic_id === topic.topic_id && isMainWork(topic, m)).map((m) => m.mission_id));
+  const byStudent = new Map();
+  for (const s of readTable('Submissions').filter((s) => ids.has(s.mission_id))) {
+    const id = String(s.student_id);
+    byStudent.set(id, [...(byStudent.get(id) || []), s]);
+  }
+  return byStudent;
+}
+
+function scores(req) {
+  const topics = sortedTopics();
+  const topic = topics.find((t) => t.topic_id === req.topicId);
+  if (!topic) throw userError('ไม่พบเรื่องนี้');
+  const isTask = TASK_KINDS.includes(topic.kind);
+  const saved = new Map(readTable(isTask ? 'RubricScores' : 'TopicScores').filter((s) => s.topic_id === req.topicId).map((s) => [String(s.student_id), s]));
+  const sent = mainSubmissions(topic);
+  const progress = new Map(readTable('Progress').filter((p) => p.topic_id === req.topicId).map((p) => [String(p.student_id), p]));
+  return {
+    topics: topics.map((t) => ({ topicId: t.topic_id, kind: t.kind, sort: t.sort, title: t.title })),
+    fullScore: topic.full_score,
+    rubric: isTask ? currentRubric().map((r) => ({ title: r.title, levels: [r.level_1, r.level_2, r.level_3, r.level_4] })) : [],
+    students: readTable('Enrollments').filter((e) => e.class_id === req.classId).map((e) => {
+      const id = String(e.student_id);
+      const row = saved.get(id);
+      const versions = sent.get(id) || [];
+      const mine = progress.get(id);
+      return {
+        studentId: id,
+        score: row && !isTask ? row.score : '',
+        levels: row && isTask ? DIMENSIONS.map((d) => row[d]) : [],
+        status: row && !isTask ? row.status : '',
+        helpLevel: row ? row.help_level : '',
+        note: row ? row.note : '',
+        gradedId: row ? row.submission_id : '',
+        stars: mine ? mine.work_stars : '',
+        bonus: (mine && mine.bonus_stars) || 0,
+        versions: versions.map((s) => ({ submissionId: s.submission_id, version: s.version, fileName: s.file_name, hasFile: s.file_id !== '' })),
+      };
+    }),
+  };
+}
+
+// rows: [{ studentId, score, status, levels, helpLevel, note, bonus }] ส่งเฉพาะช่องที่ต้องการแก้
+function saveScores(req) {
+  const topic = readTable('Topics').find((t) => t.topic_id === req.topicId);
+  if (!topic) throw userError('ไม่พบเรื่องนี้');
+  const isTask = TASK_KINDS.includes(topic.kind);
+  const students = new Set(readTable('Students').map((s) => String(s.student_id)));
+  const sent = mainSubmissions(topic);
+  const list = Array.isArray(req.rows) ? req.rows : [];
+  if (!list.length || list.length > 100 || list.some((r) => !students.has(r.studentId))) throw userError('รายชื่อนักเรียนไม่ถูกต้อง');
+
+  const name = isTask ? 'RubricScores' : 'TopicScores';
+  const rubric = isTask ? currentRubric() : [];
+  const changes = list.map((row) => ({ row, values: isTask ? rubricValues(row, sent, rubric) : numberValues(row, topic, sent) }));
+
+  const saved = readTable(name);
+  const progress = readTable('Progress');
+  const now = isoAt(Date.now());
+  const log = [];
+  const record = (studentId, field, before, after) => {
+    if (before !== after) log.push({ at: now, student_id: studentId, topic_id: req.topicId, field, old_value: String(before), new_value: String(after) });
+  };
+  const stars = {};
+  for (const { row, values } of changes) {
+    const old = findOrAdd(saved, name, row.studentId, req.topicId);
+    for (const [field, value] of Object.entries(values)) {
+      if (!['submission_id', 'full_score', 'rubric_version'].includes(field)) record(row.studentId, field, old[field], value);
+    }
+    Object.assign(old, values, { updated_at: now });
+
+    if (topic.kind === 'pretest_work') continue; // ชิ้นงานก่อนเรียนไม่ให้ดาว
+    const mine = findOrAdd(progress, 'Progress', row.studentId, req.topicId);
+    const wasSent = sent.has(row.studentId);
+    const total = isTask ? DIMENSIONS.reduce((sum, d) => sum + old[d], 0) : old.score;
+    mine.work_stars = old.status === 'not_submitted' ? 0 : workStars(total, topic.full_score, wasSent || topic.kind === 'worksheet' || total > 0);
+    if (row.bonus !== undefined) {
+      if (![0, 1].includes(row.bonus) || (row.bonus && !wasSent)) throw userError('ให้ดาวโบนัสได้ 1 ดาว เฉพาะคนที่ส่งงานแล้ว');
+      record(row.studentId, 'bonus_stars', mine.bonus_stars || 0, row.bonus);
+      mine.bonus_stars = row.bonus;
+    }
+    stars[row.studentId] = mine.work_stars;
+  }
+
+  if (isTask && rubric[0].locked !== true) {
+    const rows = readTable('Rubrics');
+    rows.filter((r) => r.version === rubric[0].version).forEach((r) => { r.locked = true; });
+    writeTable('Rubrics', rows);
+  }
+  writeTable(name, saved);
+  if (topic.kind !== 'pretest_work') writeTable('Progress', progress);
+  if (log.length) appendRows('ScoreLog', log);
+  return { stars };
+}
+
+function findOrAdd(rows, name, studentId, topicId) {
+  let row = rows.find((r) => String(r.student_id) === studentId && r.topic_id === topicId);
+  if (!row) {
+    row = { ...Object.fromEntries(TABLES[name].map((c) => [c, ''])), student_id: studentId, topic_id: topicId };
+    rows.push(row);
+  }
+  return row;
+}
+
+function lastSubmissionId(sent, studentId) {
+  const versions = sent.get(studentId);
+  return versions ? versions[versions.length - 1].submission_id : '';
+}
+
+function commonValues(row) {
+  const values = {};
+  if (row.helpLevel !== undefined) {
+    if (!['', 0, 1, 2, 3].includes(row.helpLevel)) throw userError('ระดับความช่วยเหลือไม่ถูกต้อง');
+    values.help_level = row.helpLevel;
+  }
+  if (row.note !== undefined) values.note = row.note === '' ? '' : longText(row.note, 'บันทึกการสังเกต', 500);
+  return values;
+}
+
+// ช่องว่าง = ยังไม่ตรวจ, 0 = ได้ศูนย์, not_submitted = ครูบันทึกว่าไม่ส่งใบงาน
+function numberValues(row, topic, sent) {
+  const status = row.status || '';
+  if (status && (status !== 'not_submitted' || topic.kind !== 'worksheet' || row.score !== '')) throw userError('บันทึกว่าไม่ส่งได้เฉพาะใบงานที่ไม่มีคะแนน');
+  if (row.score !== '' && !(Number.isInteger(row.score) && row.score >= 0 && row.score <= topic.full_score)) throw userError('คะแนนต้องเป็นเลข 0 ถึง ' + topic.full_score);
+  return { score: row.score, status, full_score: topic.full_score, submission_id: row.score === '' ? '' : lastSubmissionId(sent, row.studentId), ...commonValues(row) };
+}
+
+function rubricValues(row, sent, rubric) {
+  if (!sent.has(row.studentId)) throw userError('คนนี้ยังไม่ส่งงาน');
+  const levels = Array.isArray(row.levels) ? row.levels : [];
+  if (levels.length !== 4 || levels.some((n) => ![1, 2, 3, 4].includes(n))) throw userError('ให้คะแนนให้ครบทั้ง 4 ด้าน');
+  return {
+    ...Object.fromEntries(DIMENSIONS.map((d, i) => [d, levels[i]])),
+    rubric_version: rubric[0].version,
+    submission_id: lastSubmissionId(sent, row.studentId),
+    ...commonValues(row),
+  };
+}

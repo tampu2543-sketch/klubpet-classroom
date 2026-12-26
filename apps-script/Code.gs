@@ -14,6 +14,7 @@ const USER_ACTIONS = {
   image: (req, user) => image(req.topicId, user),
   viewSummary: (req, user) => viewSummary(req, user),
   accept: (req, user) => accept(req, user),
+  submit: (req, user) => submit(req, user),
   watch: (req, user) => watch(req, user),
 };
 
@@ -23,10 +24,15 @@ const TEACHER_ACTIONS = {
   importStudents: (req) => once(req.requestId, () => importStudents(req)),
   resetPassword: (req) => once(req.requestId, () => resetPassword(req)),
   usage: (req) => usage(req.classId),
+  studentWork: (req) => studentWork(req.studentId),
+  submissionFile: (req) => submissionFile(req.submissionId),
+  scores: (req) => scores(req),
+  saveScores: (req) => once(req.requestId, () => saveScores(req)),
   unlock: (req) => once(req.requestId, () => unlock(req)),
   topics: () => topicList(),
   saveTopic: (req) => once(req.requestId, () => saveTopic(req)),
   fillSampleLessons: (req) => once(req.requestId, () => fillSampleLessons()),
+  startLoadTest: (req) => once(req.requestId, () => startLoadTest()),
 };
 
 function doPost(e) {

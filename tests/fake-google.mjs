@@ -44,6 +44,7 @@ export function system({ name = 'ห้องเรียนออนไลน�
   const cache = new Map();
   const props = new Map([['SHEET_ID', 'sheet']]);
   const files = [];
+  const lock = { held: false };
   const google = { claims, status };
   const db = {
     getName: () => name,
@@ -56,10 +57,13 @@ export function system({ name = 'ห้องเรียนออนไลน�
     CacheService: { getScriptCache: () => ({ get: (k) => cache.get(k) ?? null, put: (k, v) => cache.set(k, String(v)), remove: (k) => cache.delete(k) }) },
     ContentService: { MimeType: {}, createTextOutput: (text) => ({ setMimeType: () => text }) },
     DriveApp: {
-      getFolderById: () => ({ createFile: (blob) => { files.push(blob); return { getId: () => String(files.length - 1) }; } }),
+      getFolderById: () => ({
+        createFile: (blob) => { files.push(Object.assign(blob, { inLock: lock.held })); return { getId: () => String(files.length - 1) }; },
+        createFolder: (folder) => ({ getId: () => 'folder ' + folder }),
+      }),
       getFileById: (id) => ({ getBlob: () => files[id] }),
     },
-    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    LockService: { getScriptLock: () => ({ waitLock() { if (lock.held) throw new Error('ล็อกซ้อนล็อก'); lock.held = true; }, releaseLock() { lock.held = false; } }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props.get(k) ?? null, setProperty: (k, v) => props.set(k, v) }) },
     SpreadsheetApp: { openById: () => db, flush() {} },
     UrlFetchApp: { fetch: () => ({ getResponseCode: () => google.status, getContentText: () => JSON.stringify(google.claims) }) },
@@ -73,7 +77,7 @@ export function system({ name = 'ห้องเรียนออนไลน�
       newBlob: (bytes, type) => ({ getBytes: () => bytes, getContentType: () => type }),
     },
   });
-  for (const file of ['schema', 'sample', 'db', 'auth', 'roster', 'video', 'lessons', 'content', 'usage', 'Code']) {
+  for (const file of ['schema', 'sample', 'db', 'auth', 'roster', 'video', 'lessons', 'content', 'mission', 'score', 'usage', 'Code']) {
     const code = readFileSync(new URL(`../apps-script/${file}.gs`, import.meta.url), 'utf8');
     vm.runInContext(code.replace(/GOOGLE_CLIENT_ID = '.*?'/, `GOOGLE_CLIENT_ID = '${CLIENT_ID}'`), context);
   }

@@ -10,8 +10,8 @@ const MENUS = {
   ],
   teacher: [
     ['teacher', 'ภาพรวมห้อง', soon],
-    ['grid', 'กรอกคะแนน', soon],
-    ['grade', 'ตรวจชิ้นงาน', soon],
+    ['grid', 'กรอกคะแนน', gridPage],
+    ['grade', 'ตรวจชิ้นงาน', gradePage],
     ['student', 'รายคน', usagePage],
     ['export', 'ส่งออกข้อมูล', soon],
     ['manage', 'จัดการเรื่องเรียน', managePage],

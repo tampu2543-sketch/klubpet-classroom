@@ -43,7 +43,7 @@ function watchState(row) {
 // req: { videoId, batchId, state, events } ส่งซ้ำได้ เพราะ state เป็นยอดสะสม และเหตุการณ์มีรหัสชุด
 function watch(req, user) {
   if (user.role !== 'student') throw userError('บันทึกการดูเฉพาะนักเรียน');
-  if (!/^[\w-]{8,80}$/.test(req.batchId)) throw userError('รหัสคำขอไม่ถูกต้อง');
+  checkRequestId(req.batchId);
   const video = readTable('Videos').find((v) => v.video_id === req.videoId && v.active === true);
   const topic = video && readTable('Topics').find((t) => t.topic_id === video.topic_id);
   if (!topic || topic.published !== true) throw userError('คลิปนี้เปลี่ยนแล้ว เปิดหน้าบทเรียนใหม่อีกครั้ง');

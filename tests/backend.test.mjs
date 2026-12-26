@@ -256,3 +256,12 @@ test('บันทึกเกิน 1,000 แถวได้', () => {
   assert.equal(google('kid1@klubpet.ac.th').ok, true);
   assert.equal(table('AccessLog').length, 1000);
 });
+
+test('คำขอจากหน้าเว็บรุ่นเก่าที่ไม่มีรหัสคำขอ ถูกปฏิเสธและไม่บันทึก', () => {
+  const { kids, call, table, videoId } = withVideo();
+  const before = table('AccessLog').length;
+  assert.match(call({ action: 'loginPassword', email: 'kid1@klubpet.ac.th', password: 'secret-1' }).error, /รุ่นเก่า/);
+  assert.match(call({ action: 'watch', token: kids[0], videoId, state: {}, events: [] }).error, /รุ่นเก่า/);
+  assert.equal(table('AccessLog').length, before);
+  assert.equal(table('VideoProgress').length, 0);
+});

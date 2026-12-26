@@ -59,9 +59,14 @@ function locked(write) {
   }
 }
 
+// หน้าเว็บรุ่นเก่าที่ค้างในเครื่องไม่ส่งรหัสมา ถ้าปล่อยผ่าน คำขอของหลายคนจะถูกนับเป็นคำขอเดียวกัน
+function checkRequestId(id) {
+  if (typeof id !== 'string' || !/^[\w-]{8,80}$/.test(id)) throw userError('หน้าเว็บนี้เป็นรุ่นเก่า ปิดแล้วเปิดใหม่อีกครั้ง');
+}
+
 // เขียนทีละคำขอ ถ้าหน้าเว็บส่งคำขอเดิมซ้ำ จะคืนผลเดิมโดยไม่เขียนซ้ำ
 function once(requestId, write) {
-  if (!/^[\w-]{8,80}$/.test(requestId)) throw userError('รหัสคำขอไม่ถูกต้อง');
+  checkRequestId(requestId);
   const cache = CacheService.getScriptCache();
   return locked(() => {
     const done = cache.get('done_' + requestId);

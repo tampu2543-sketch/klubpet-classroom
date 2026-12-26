@@ -1,6 +1,5 @@
 // ล็อกอิน เมนู และการเปลี่ยนหน้า สิทธิ์จริงตรวจที่หลังบ้านทุกคำขอ หน้านี้แค่เลือกว่าจะแสดงอะไร
 
-const soon = () => el('p', { className: 'panel' }, 'หน้านี้กำลังจัดทำ');
 
 const MENUS = {
   student: [
@@ -13,7 +12,7 @@ const MENUS = {
     ['grid', 'กรอกคะแนน', gridPage],
     ['grade', 'ตรวจชิ้นงาน', gradePage],
     ['student', 'รายคน', usagePage],
-    ['export', 'ส่งออกข้อมูล', soon],
+    ['export', 'ส่งออกข้อมูล', exportPage],
     ['manage', 'จัดการเรื่องเรียน', managePage],
     ['quizzes', 'แบบทดสอบ', testManagePage],
     ['rubric', 'เกณฑ์รูบริก', () => rubricPage()],

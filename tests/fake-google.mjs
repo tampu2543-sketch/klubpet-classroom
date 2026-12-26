@@ -40,18 +40,49 @@ function fakeSheet(rows) {
 }
 
 export function system({ name = 'ห้องเรียนออนไลน์ (ทดลอง) - ฐานข้อมูล', claims = {}, status = 200 } = {}) {
-  const sheets = new Map([['Settings', fakeSheet([['key', 'value'], ['teacher_email', TEACHER], ['files_folder', 'https://drive.google.com/drive/folders/folder-id-for-testing-only']])]]);
+  const sheets = new Map([['Settings', fakeSheet([['key', 'value'], ['teacher_email', TEACHER], ['files_folder', 'https://drive.google.com/drive/folders/folder-id-for-testing-only'], ['backup_folder', 'backup-id-for-testing-only']])]]);
   const cache = new Map();
   const props = new Map([['SHEET_ID', 'sheet']]);
   const files = [];
   const lock = { held: false };
   const hooks = {}; // ให้ชุดทดสอบแทรกเหตุการณ์ก่อนได้ล็อก หรือให้เขียนชีตล้มเหลว
   const google = { claims, status };
-  const db = {
-    getName: () => name,
-    getSheets: () => [...sheets.values()],
-    getSheetByName: (n) => sheets.get(n) ?? null,
-    insertSheet: (n) => { sheets.set(n, fakeSheet([])); return sheets.get(n); },
+  // แต่ละชีตในไดรฟ์จำลองเป็นหนึ่งไฟล์ ทำสำเนาแล้วได้ชุดแท็บแยกกันจริง
+  const makeDb = (id, dbName, tabs) => ({
+    tabs,
+    getId: () => id,
+    getName: () => dbName,
+    getUrl: () => id,
+    getSheets: () => [...tabs.values()],
+    getSheetByName: (n) => tabs.get(n) ?? null,
+    insertSheet: (n) => { tabs.set(n, fakeSheet([])); return tabs.get(n); },
+  });
+  const dbs = new Map([['sheet', makeDb('sheet', name, sheets)]]);
+  const folders = new Map();
+  const iterator = (list) => { const left = [...list]; return { hasNext: () => left.length > 0, next: () => left.shift() }; };
+  const driveFile = (id, fileName) => {
+    const file = { trashed: false, getId: () => id, getName: () => file.name, setName: (n) => { file.name = n; }, name: fileName, getBlob: () => files[id], setTrashed: (t) => { file.trashed = t; },
+      makeCopy: (copyName, folder) => {
+        const source = dbs.get(id);
+        const copyId = `copy${++copies}`;
+        if (source) dbs.set(copyId, makeDb(copyId, copyName, new Map([...source.tabs].map(([n, s]) => [n, fakeSheet(s.rows.slice(0, hooks.copyRows).map((r) => [...r]))]))));
+        const copy = driveFile(copyId, copyName);
+        folder.items.push(copy);
+        return copy;
+      } };
+    return file;
+  };
+  let copies = 0;
+  const folder = (id) => {
+    if (!folders.has(id)) {
+      const inside = new Map();
+      const items = [];
+      folders.set(id, { items, getId: () => id, getFiles: () => iterator(items.filter((f) => !f.trashed)), getFolders: () => iterator(inside.values()),
+        getFoldersByName: (n) => iterator(inside.has(n) ? [inside.get(n)] : []),
+        createFolder: (n) => { inside.set(n, folder(`folder ${n} in ${id}`)); return inside.get(n); },
+        createFile: (blob) => { files.push(Object.assign(blob, { inLock: lock.held })); const file = driveFile(String(files.length - 1), blob.fileName); items.push(file); return file; } });
+    }
+    return folders.get(id);
   };
   const context = vm.createContext({
     console: { error(e) { system.lastError = e; }, log() {} },
@@ -59,15 +90,13 @@ export function system({ name = 'ห้องเรียนออนไลน�
       getAll: (keys) => Object.fromEntries(keys.filter((k) => cache.has(k)).map((k) => [k, cache.get(k)])), putAll: (all) => Object.entries(all).forEach(([k, v]) => cache.set(k, v)), removeAll: (keys) => keys.forEach((k) => cache.delete(k)) }) },
     ContentService: { MimeType: {}, createTextOutput: (text) => ({ setMimeType: () => text }) },
     DriveApp: {
-      getFolderById: () => ({
-        createFile: (blob) => { files.push(Object.assign(blob, { inLock: lock.held })); return { getId: () => String(files.length - 1) }; },
-        createFolder: (folder) => ({ getId: () => 'folder ' + folder }),
-      }),
-      getFileById: (id) => ({ getBlob: () => files[id] }),
+      getFolderById: folder,
+      getRootFolder: () => folder('root'),
+      getFileById: (id) => driveFile(id, dbs.get(id)?.getName()),
     },
     LockService: { getScriptLock: () => ({ tryLock() { if (lock.held) return false; hooks.beforeLock?.(); lock.held = true; return true; }, waitLock() { if (lock.held) throw new Error('ล็อกซ้อนล็อก'); lock.held = true; }, releaseLock() { lock.held = false; } }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props.get(k) ?? null, setProperty: (k, v) => props.set(k, v) }) },
-    SpreadsheetApp: { openById: () => db, flush() { hooks.onFlush?.(); } },
+    SpreadsheetApp: { openById: (id) => dbs.get(id), flush() { hooks.onFlush?.(); } },
     UrlFetchApp: { fetch: () => ({ getResponseCode: () => google.status, getContentText: () => JSON.stringify(google.claims) }) },
     Utilities: {
       Charset: { UTF_8: 'utf8' },
@@ -76,10 +105,10 @@ export function system({ name = 'ห้องเรียนออนไลน�
       computeHmacSha256Signature: (value, key) => createHmac('sha256', key).update(value, 'utf8').digest(),
       base64Encode: (bytes) => Buffer.from(bytes).toString('base64'),
       base64Decode: (text) => Buffer.from(text, 'base64'),
-      newBlob: (bytes, type) => ({ getBytes: () => bytes, getContentType: () => type }),
+      newBlob: (bytes, type, fileName) => ({ fileName, getBytes: () => bytes, getContentType: () => type }),
     },
   });
-  for (const file of ['schema', 'sample', 'db', 'auth', 'roster', 'video', 'lessons', 'content', 'mission', 'score', 'test', 'overview', 'usage', 'Code']) {
+  for (const file of ['schema', 'sample', 'db', 'auth', 'roster', 'video', 'lessons', 'content', 'mission', 'score', 'test', 'overview', 'export', 'backup', 'usage', 'Code']) {
     const code = readFileSync(new URL(`../apps-script/${file}.gs`, import.meta.url), 'utf8');
     vm.runInContext(code.replace(/GOOGLE_CLIENT_ID = '.*?'/, `GOOGLE_CLIENT_ID = '${CLIENT_ID}'`), context);
   }
@@ -89,5 +118,5 @@ export function system({ name = 'ห้องเรียนออนไลน�
     return rows.map((r) => Object.fromEntries(header.map((h, i) => [h, r[i]])));
   };
   const call = (req) => JSON.parse(context.doPost({ postData: { contents: JSON.stringify(req) } }));
-  return { hooks, sheets, cache, files, google, run, table, call };
+  return { hooks, sheets, cache, files, dbs, props, folder, google, run, table, call };
 }

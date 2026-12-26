@@ -29,8 +29,7 @@ function stuckAt(topics, student) {
 
 function overviewPage() {
   if (!classStudents().length) return el('p', { className: 'panel' }, 'ยังไม่มีนักเรียนในห้องนี้');
-  return loadPage(async (page) => {
-    const { topics, students } = await callApi('overview', { classId });
+  return loadPage((page) => showLatest('overview', { classId }, ({ topics, students }) => {
     const { onlySample, fullScore, e1, e2, passed } = classSummary(topics, students);
     const people = (check) => `${students.filter(check).length} จาก ${students.length} คน`;
     const allOpened = (check) => (s) => {
@@ -69,5 +68,5 @@ function overviewPage() {
         students.map((s) => [s.studentId, names.get(s.studentId).name + (onlySample && !s.inSample ? ' *' : ''), cells(s), stuckAt(topics, s) || '-', minutes(s.watchedSec), String(s.repeats), e1Text(s),
           s.project === '' ? '-' : `${s.project} ${s.project >= PASS_RUBRIC ? 'ผ่าน' : 'ยังไม่ผ่าน'}`])),
       el('p', { className: 'muted' }, 'เขียว = ดูวิดีโอจบรอบแรกหรืออ่านแล้ว · น้ำเงิน = กำลังเรียน · ขาว = ยังไม่เริ่ม · ก = ชิ้นงานก่อนเรียน · ★ = โครงงาน'));
-  });
+  }));
 }

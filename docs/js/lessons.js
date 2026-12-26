@@ -29,20 +29,32 @@ function loadPage(work) {
   return page;
 }
 
+// หน้าที่ดูอย่างเดียว: เปิดซ้ำแล้วเห็นข้อมูลล่าสุดที่มีทันที แล้ววาดใหม่ถ้าหลังบ้านมีข้อมูลใหม่กว่า
+const lastReplies = new Map();
+async function showLatest(action, data, draw) {
+  const key = action + JSON.stringify(data);
+  const old = lastReplies.get(key);
+  const owner = user;
+  if (old) draw(JSON.parse(old));
+  const reply = await callApi(action, data);
+  if (user !== owner) return; // ออกจากระบบไประหว่างรอ
+  lastReplies.set(key, JSON.stringify(reply));
+  if (lastReplies.get(key) !== old) draw(reply);
+}
+
 const currentTopic = (topics) => topics.find((t) => ['new', 'learning'].includes(t.state));
 const goLearn = (topic) => (topic ? linkButton('#lesson/' + topic.topicId, 'ไปเรียนต่อ') : '');
 
 function homePage() {
-  return loadPage(async (page) => {
-    const topics = await callApi('lessons');
+  const finishedTests = el('b', {}, '...'); // เติมทีหลัง หน้าแรกจะได้ไม่ต้องรอ
+  showLatest('tests', {}, (tests) => { finishedTests.textContent = `ทำเสร็จแล้ว ${tests.filter((t) => t.attempts).length} ชุด`; }).catch(() => { finishedTests.textContent = '-'; });
+  return loadPage((page) => showLatest('lessons', {}, (topics) => {
     const episodes = topics.filter((t) => !isTask(t));
     const finished = episodes.filter((t) => t.state === 'done').length;
     const [video, work, bonus] = [0, 1, 2].map((i) => sum(topics.map((t) => t.stars[i])));
     const now = currentTopic(topics);
     const ring = el('div', { className: 'ring' }, el('span', {}, `${finished}/${episodes.length}`));
     ring.style.setProperty('--p', (finished / episodes.length) * 100);
-    const finishedTests = el('b', {}, '...'); // เติมทีหลัง หน้าแรกจะได้ไม่ต้องรอ
-    callApi('tests').then((tests) => { finishedTests.textContent = `ทำเสร็จแล้ว ${tests.filter((t) => t.attempts).length} ชุด`; }, () => { finishedTests.textContent = '-'; });
     page.replaceChildren(
       el('section', { className: 'panel wood hero' },
         el('div', {}, el('p', {}, UNIT_TITLE), el('h1', {}, 'สวัสดี ' + (user.nickname || user.name)),
@@ -57,7 +69,7 @@ function homePage() {
         el('div', { className: 'panel' }, el('small', {}, 'แบบทดสอบ'), finishedTests)),
       table(['เรื่อง', 'สถานะ', 'ดาวที่ได้'], topics.map((t) => [isTask(t) ? t.title : `${t.sort} ${t.title}`, pill(STATES[t.state]), starText(t)])),
     );
-  });
+  }));
 }
 
 function starText(topic) {
@@ -69,13 +81,12 @@ function starText(topic) {
 }
 
 function lessonsPage() {
-  return loadPage(async (page) => {
-    const topics = await callApi('lessons');
+  return loadPage((page) => showLatest('lessons', {}, (topics) => {
     const now = currentTopic(topics);
     page.replaceChildren(
       el('div', { className: 'row spread' }, el('h2', {}, 'เรื่องที่จะเรียน'), goLearn(now)),
       el('div', { className: 'topic-grid' }, ...topics.map((topic, i) => topicCard(topic, topics[i - 1]))));
-  });
+  }));
 }
 
 function topicCard(topic, previous) {
@@ -144,8 +155,8 @@ function lessonPage(topicId) {
     const next = lesson.hasVideo ? 'video' : 'mission';
     const mustAccept = !teacher && !lesson.accepted && (isTask(lesson) || !lesson.hasVideo);
     const go = el('button', { className: 'btn btn-pink', type: 'button', onclick: () => (mustAccept ? busy(go, message, 'กำลังบันทึก...', async () => {
-      await saveApi('accept', { topicId });
-      await load(next);
+      lesson = await saveApi('accept', { topicId });
+      if (page.isConnected) showStep(next);
     }) : showStep(next)) }, text);
     return el('section', { className: 'panel stack summary' }, lesson.summary ? el('p', { className: 'summary-text' }, lesson.summary) : '',
       lesson.imageId ? topicImage(lesson) : '', go, message);
@@ -181,10 +192,7 @@ function lessonPage(topicId) {
     return box;
   }
 
-  const missionStep = () => missionStage(lesson, async () => {
-    lesson = await callApi('lesson', { topicId });
-    return lesson;
-  });
+  const missionStep = () => missionStage(lesson, (latest) => { lesson = latest; });
 
   page = loadPage((box) => { page = box; return load(); });
   return page;

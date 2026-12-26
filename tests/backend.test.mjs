@@ -78,8 +78,10 @@ test('รายชื่อที่ส่งให้หน้าครูไ�
 test('ส่งคำขอนำเข้าเดิมซ้ำ ได้ผลเดิมและไม่มีแถวซ้ำ', () => {
   const { asTeacher, table } = withKids();
   const req = { requestId: 'request-same', rows: [kid(3)], inSample: false };
-  assert.deepEqual(asTeacher('importStudents', req).data, { added: ['1003'], updated: 0 });
-  assert.deepEqual(asTeacher('importStudents', req).data, { added: ['1003'], updated: 0 });
+  for (let i = 0; i < 2; i++) {
+    const { roster, ...result } = asTeacher('importStudents', req).data;
+    assert.deepEqual([result, roster.students.length], [{ added: ['1003'], updated: 0 }, 3]);
+  }
   assert.equal(table('Students').length, 3);
   assert.equal(table('Students')[2].in_sample, false);
 });
@@ -88,7 +90,7 @@ test('นำเข้าคนเดิม: แก้ชื่อได้ แ�
   const { asTeacher, table, password } = withKids([kid(2), kid(1)]);
   assert.deepEqual(table('Students').map((s) => [s.student_id, s.research_code]), [['1001', 'S01'], ['1002', 'S02']]);
   const reply = asTeacher('importStudents', { rows: [kid(1, { name: 'ชื่อใหม่', password: 'other-pass' }), kid(0)], inSample: false });
-  assert.deepEqual(reply.data, { added: ['1000'], updated: 1 });
+  assert.deepEqual([reply.data.added, reply.data.updated], [['1000'], 1]);
   assert.deepEqual(table('Students').map((s) => [s.student_id, s.research_code, s.name, s.in_sample]),
     [['1001', 'S01', 'ชื่อใหม่', true], ['1002', 'S02', 'เด็ก 2', true], ['1000', 'S03', 'เด็ก 0', false]]);
   assert.equal(password('kid1@klubpet.ac.th', 'secret-1').ok, true);

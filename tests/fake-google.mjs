@@ -6,6 +6,8 @@ import vm from 'node:vm';
 export const CLIENT_ID = 'client-for-test';
 export const TEACHER = 'teacher@klubpet.ac.th';
 
+let unsaved = false; // มีค่าที่เขียนแล้วแต่ยังไม่ flush
+
 function fakeSheet(rows) {
   let columns = 26;
   let maxRows = 1000;
@@ -20,6 +22,7 @@ function fakeSheet(rows) {
     getDataRange: () => ({ getValues: () => rows.map((r) => [...r]) }),
     deleteColumns: (start, count) => { columns -= count; },
     setFrozenRows() {},
+    deleteRow: (row) => { unsaved = true; rows.splice(row - 1, 1); },
     getRange(row, col, height = 1, width = 1) {
       if (typeof row === 'string') {
         const find = (id) => rows.find((r) => r[0] === id) ?? null;
@@ -31,6 +34,7 @@ function fakeSheet(rows) {
         setValues(values) {
           if (row + height - 1 > maxRows) throw new Error('เกินขอบชีต');
           if (values.length !== height || values.some((v) => v.length !== width || v.includes(undefined))) throw new Error('setValues ขนาดหรือค่าไม่ถูกต้อง');
+          unsaved = true;
           values.forEach((v, i) => { rows[row - 1 + i] = [...v]; });
           return { setFontWeight() {} };
         },
@@ -96,7 +100,14 @@ export function system({ name = 'ห้องเรียนออนไลน�
     },
     LockService: { getScriptLock: () => ({ tryLock() { if (lock.held) return false; hooks.beforeLock?.(); lock.held = true; return true; }, waitLock() { if (lock.held) throw new Error('ล็อกซ้อนล็อก'); lock.held = true; }, releaseLock() { lock.held = false; } }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props.get(k) ?? null, setProperty: (k, v) => props.set(k, v) }) },
-    SpreadsheetApp: { openById: (id) => dbs.get(id), flush() { hooks.onFlush?.(); } },
+    SpreadsheetApp: { openById: (id) => dbs.get(id), flush() { if (unsaved) hooks.onFlush?.(); unsaved = false; } },
+    Sheets: { Spreadsheets: { Values: { batchGet: (id, { ranges }) => {
+      if (hooks.sheetsBusy) throw new Error('Quota exceeded');
+      hooks.reads = (hooks.reads || 0) + 1;
+      if (unsaved) return { valueRanges: ranges.map(() => ({ values: [['อ่านก่อน flush']] })) };
+      const trim = (row) => row.slice(0, row.findLastIndex((v) => v !== '') + 1);
+      return { valueRanges: ranges.map((n) => ({ values: dbs.get(id).tabs.get(n).rows.map(trim) })) };
+    } } } },
     UrlFetchApp: { fetch: () => ({ getResponseCode: () => google.status, getContentText: () => JSON.stringify(google.claims) }) },
     Utilities: {
       Charset: { UTF_8: 'utf8' },

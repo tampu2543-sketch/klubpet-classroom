@@ -5,12 +5,14 @@ let testTab = 0;
 
 function testManagePage() {
   return loadPage(async (page) => {
-    const show = async (testId = openedTest) => {
-      const { units, tests } = await callApi('testList');
+    let latest = await callApi('testList');
+    const show = (testId, reply = latest) => {
       if (!page.isConnected) return;
+      latest = reply;
+      const { units, tests } = latest;
       const test = tests.find((t) => t.testId === testId) || { testId: '', unitId: units[0].unitId, title: '', published: false, learners: 0, questions: [emptyQuestion()] };
       openedTest = test.testId;
-      const row = (t, label, status) => el('button', { type: 'button', className: 'topic-row' + (t === openedTest ? ' on' : ''), onclick: () => show(t).catch((err) => page.replaceChildren(el('p', { className: 'panel message' }, err.message))) }, el('span', {}, label), status);
+      const row = (t, label, status) => el('button', { type: 'button', className: 'topic-row' + (t === openedTest ? ' on' : ''), onclick: () => show(t) }, el('span', {}, label), status);
       const list = el('section', { className: 'panel stack' }, el('h3', {}, 'แบบทดสอบทั้งหมด'),
         ...tests.map((t) => row(t.testId, `${t.title} (${t.questions.length} ข้อ)`, pill(t.published ? ['เผยแพร่แล้ว', 'p-ok'] : ['ฉบับร่าง', 'p-todo']))),
         row('', '+ สร้างแบบทดสอบใหม่', ''), ENV === 'test' ? sampleTestButton(show) : '');
@@ -20,7 +22,7 @@ function testManagePage() {
       open();
       page.replaceChildren(el('div', { className: 'manage' }, list, el('div', { className: 'stack' }, tabs, box)));
     };
-    await show();
+    show(openedTest);
   });
 }
 
@@ -28,7 +30,7 @@ function sampleTestButton(show) {
   const message = el('p', { className: 'message', role: 'status' });
   const button = el('button', { className: 'btn', type: 'button', onclick: () => busy(button, message, 'กำลังใส่...', async () => {
     const { testId } = await saveApi('fillSampleTest');
-    await show(testId);
+    show(testId, await callApi('testList'));
   }) }, 'ใส่แบบทดสอบตัวอย่าง');
   return el('div', { className: 'rule stack' }, el('small', {}, 'เฉพาะระบบทดลอง'), button, message);
 }
@@ -60,8 +62,7 @@ function testEditor(test, units, show) {
         save.textContent = 'ยืนยันการเปลี่ยน';
         return `มีนักเรียนทำแบบทดสอบนี้แล้ว ${reply.learners} คน ถ้าแก้ข้อสอบ คะแนนครั้งแรกของแต่ละคนจะมาจากข้อสอบไม่เหมือนกัน ผลเดิมยังเก็บไว้ กดยืนยันถ้าต้องการเปลี่ยน`;
       }
-      await show(reply.testId);
-      return '';
+      show(reply.testId, reply);
     });
   };
   return el('form', { className: 'panel stack', onsubmit, oninput: changed },

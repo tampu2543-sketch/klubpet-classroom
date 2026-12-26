@@ -6,7 +6,7 @@ const MAX_FILE_MB = 10;
 const missionTitle = (mission, i, kind) => (mission.main ? `${MAIN_NAMES[kind]} · ไฟล์สแครช .sb3` : `ภารกิจที่ ${i + 1} · ${MISSION_NAMES[mission.type]}`);
 const waitsForScore = (topic) => topic.workSent && !topic.graded && topic.kind !== 'pretest_work';
 
-function missionStage(lesson, reload) {
+function missionStage(lesson, onLatest) {
   const footer = el('div', { className: 'panel stack' });
 
   function drawFooter() {
@@ -21,8 +21,9 @@ function missionStage(lesson, reload) {
   }
 
   function card(mission, i) {
-    const box = missionCard(mission, missionTitle(mission, i, lesson.kind), async () => {
-      lesson = await reload().catch(() => { throw new Error('ส่งแล้ว แต่ยังแสดงผลไม่ได้ ให้เปิดหน้านี้ใหม่'); });
+    const box = missionCard(mission, missionTitle(mission, i, lesson.kind), (latest) => {
+      lesson = latest;
+      onLatest(latest);
       const index = lesson.missions.findIndex((m) => m.missionId === mission.missionId);
       if (index < 0) box.remove();
       else box.replaceWith(card(lesson.missions[index], index));
@@ -51,15 +52,16 @@ function missionCard(mission, title, afterSend) {
     busy(button, message, 'กำลังส่ง อย่าปิดหน้า', async () => {
       window.addEventListener('beforeunload', warn);
       form.box.inert = true;
+      let latest;
       try {
         const work = await form.read();
-        await wait(Math.random() * 3000); // ทั้งห้องกดพร้อมกัน จึงสุ่มเวลาส่ง
-        await callApi('submit', { ...work, missionId: mission.missionId, requestId });
+        await wait(Math.random() * 1000); // ทั้งห้องกดพร้อมกัน จึงสุ่มเวลาส่ง
+        latest = await callApi('submit', { ...work, missionId: mission.missionId, requestId });
       } finally {
         window.removeEventListener('beforeunload', warn);
         form.box.inert = false;
       }
-      await afterSend();
+      afterSend(latest);
     });
   };
 

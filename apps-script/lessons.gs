@@ -155,6 +155,12 @@ function accept(req, user) {
   return studentStep(req, user, (row, now) => { row.accepted_at = row.accepted_at || now; });
 }
 
+// ตอบกลับด้วยหน้าเรียนล่าสุด หน้าเว็บจะได้ไม่ต้องเรียกอีกครั้ง
+function acceptAndShow(req, user) {
+  accept(req, user);
+  return lesson(req.topicId, user);
+}
+
 function studentStep(req, user, change) {
   if (user.role !== 'student') throw userError('บันทึกเฉพาะนักเรียน');
   openTopic(req.topicId, user);

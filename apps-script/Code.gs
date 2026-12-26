@@ -13,8 +13,8 @@ const USER_ACTIONS = {
   lesson: (req, user) => lesson(req.topicId, user),
   image: (req, user) => image(req.topicId, user),
   viewSummary: (req, user) => viewSummary(req, user),
-  accept: (req, user) => accept(req, user),
-  submit: (req, user) => submit(req, user),
+  accept: (req, user) => acceptAndShow(req, user),
+  submit: (req, user) => submitAndShow(req, user),
   watch: (req, user) => watch(req, user),
   tests: (req, user) => publishedTests(user),
   startTest: (req, user) => startTest(req.testId, user),
@@ -24,8 +24,11 @@ const USER_ACTIONS = {
 
 const TEACHER_ACTIONS = {
   roster: () => roster(),
-  createClass: (req) => once(req.requestId, () => createClass(req)),
-  importStudents: (req) => once(req.requestId, () => importStudents(req)),
+  createClass: (req) => withRoster(once(req.requestId, () => createClass(req))),
+  saveClass: (req) => withRoster(once(req.requestId, () => saveClass(req))),
+  importStudents: (req) => withRoster(once(req.requestId, () => importStudents(req))),
+  saveStudent: (req) => withRoster(once(req.requestId, () => saveStudent(req))),
+  leaveClass: (req) => withRoster(once(req.requestId, () => leaveClass(req))),
   resetPassword: (req) => once(req.requestId, () => resetPassword(req)),
   overview: (req) => overview(req.classId),
   exportData: (req) => exportData(req),
@@ -37,7 +40,7 @@ const TEACHER_ACTIONS = {
   scores: (req) => scores(req),
   saveScores: (req) => once(req.requestId, () => saveScores(req)),
   testList: () => testList(),
-  saveTest: (req) => once(req.requestId, () => saveTest(req)),
+  saveTest: (req) => ({ ...once(req.requestId, () => saveTest(req)), ...testList() }),
   testResults: (req) => testResults(req),
   fixAnswer: (req) => once(req.requestId, () => fixAnswer(req)),
   rubric: () => rubricText(),
@@ -45,14 +48,18 @@ const TEACHER_ACTIONS = {
   unlockTestRubric: (req) => once(req.requestId, () => unlockTestRubric()),
   unlock: (req) => once(req.requestId, () => unlock(req)),
   topics: () => topicList(),
-  saveTopic: (req) => once(req.requestId, () => saveTopic(req)),
+  saveTopic: (req) => ({ ...once(req.requestId, () => saveTopic(req)), topics: topicList() }),
   fillSampleLessons: (req) => once(req.requestId, () => fillSampleLessons()),
   fillSampleTest: (req) => once(req.requestId, () => fillSampleTest()),
   startLoadTest: (req) => once(req.requestId, () => startLoadTest()),
 };
 
+// ส่งรายชื่อล่าสุดกลับไปด้วย หน้าเว็บจะได้ไม่ต้องเรียกอีกครั้ง
+const withRoster = (reply) => ({ ...reply, roster: roster() });
+
 function doPost(e) {
   try {
+    forgetTables();
     return json({ ok: true, data: route(JSON.parse(e.postData.contents)) });
   } catch (err) {
     if (!err.userMessage) console.error(err.stack);

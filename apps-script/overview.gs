@@ -15,13 +15,13 @@ function overview(classId) {
   const submissions = byStudent(readTable('Submissions'));
   const missions = readCached('Missions');
   const mainIds = new Map(topics.map((t) => [t.topic_id, new Set(missions.filter((m) => m.topic_id === t.topic_id && isMainWork(t, m)).map((m) => m.mission_id))]));
-  const students = new Map(readTable('Students').map((s) => [String(s.student_id), s]));
+  const students = new Map(readTable('Students').filter((s) => s.active === true).map((s) => [String(s.student_id), s]));
   const numbered = topics.filter((t) => !TASK_KINDS.includes(t.kind));
   const project = topics.find((t) => t.kind === 'project');
 
   return {
     topics: topics.map((t) => ({ topicId: t.topic_id, kind: t.kind, sort: t.sort, title: t.title, hasVideo: t.has_video === true, fullScore: t.full_score })),
-    students: readTable('Enrollments').filter((e) => e.class_id === classId).map((e) => {
+    students: readTable('Enrollments').filter((e) => e.class_id === classId && students.has(String(e.student_id))).map((e) => {
       const id = String(e.student_id);
       const sent = submissions(id);
       const points = scoresOf(id);

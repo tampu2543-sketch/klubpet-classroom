@@ -10,9 +10,10 @@ let editing = 'T1'; // จำเรื่องที่แก้ล่าสุ
 
 function managePage() {
   return loadPage(async (page) => {
-    const show = async (topicId = editing) => {
-      const topics = await callApi('topics');
+    let topics = await callApi('topics');
+    const show = (topicId, latest = topics) => {
       if (!page.isConnected) return;
+      topics = latest;
       closePage();
       editing = topicId;
       const total = sum(topics.filter((t) => !isTask(t)).map((t) => t.fullScore));
@@ -24,7 +25,7 @@ function managePage() {
         ...(ENV === 'test' ? [sampleButton(show), loadTestButton()] : []));
       page.replaceChildren(el('div', { className: 'manage' }, list, topicEditor(topics.find((t) => t.topicId === topicId), show)));
     };
-    await show();
+    show(editing);
   });
 }
 
@@ -32,7 +33,7 @@ function sampleButton(show) {
   const message = el('p', { className: 'message', role: 'status' });
   const button = el('button', { className: 'btn', type: 'button', onclick: () => busy(button, message, 'กำลังใส่ รอประมาณครึ่งนาที...', async () => {
     await saveApi('fillSampleLessons');
-    await show();
+    show(editing, await callApi('topics'));
   }) }, 'ใส่เนื้อหาตัวอย่าง');
   return el('div', { className: 'rule stack' }, el('small', {}, 'เฉพาะระบบทดลอง: ใส่สรุป ภาพ คลิป และภารกิจตัวอย่างในชิ้นงานก่อนเรียนและตอน 1–3 แทนของเดิม'), button, message);
 }
@@ -94,8 +95,7 @@ function topicEditor(topic, show) {
         save.textContent = 'ยืนยันการเปลี่ยน';
         return `มีนักเรียนเรียนหรือส่งงานเรื่องนี้แล้ว ${reply.learners} คน ถ้าเปลี่ยนวิดีโอหรือภารกิจ นักเรียนจะได้เรียนไม่เหมือนกัน งานและคำตอบเดิมยังเก็บไว้ กดยืนยันถ้าต้องการเปลี่ยน`;
       }
-      await show(topic.topicId);
-      return '';
+      show(topic.topicId, reply.topics);
     });
   }
 

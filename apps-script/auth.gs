@@ -82,7 +82,7 @@ function logout(token) {
 
 // ข้อมูลของตัวเองที่หน้าเว็บใช้แสดง
 function profile(user) {
-  if (user.role === 'teacher') return { role: 'teacher' };
+  if (user.role === 'teacher') return withRoster({ role: 'teacher' });
   const student = readTable('Students').find((s) => String(s.student_id) === user.studentId);
   const classIds = readTable('Enrollments').filter((e) => String(e.student_id) === user.studentId).map((e) => e.class_id);
   return {

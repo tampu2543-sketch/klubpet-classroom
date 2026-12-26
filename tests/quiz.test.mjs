@@ -97,8 +97,8 @@ test('แก้ข้อสอบหลังมีคนทำต้องย�
   room.take(kid, [1, 'ทำซ้ำ']);
   const old = room.call(other, 'startTest').data.questions;
   const change = { testId: room.testId, questions: [QUESTIONS[0]] };
-  assert.deepEqual(room.saveTest({ testId: room.testId, title: 'ชื่อใหม่' }).data, { testId: room.testId }); // แก้แค่ชื่อไม่ต้องยืนยัน
-  assert.deepEqual(room.saveTest(change).data, { learners: 1 });
+  assert.equal(room.saveTest({ testId: room.testId, title: 'ชื่อใหม่' }).data.testId, room.testId); // แก้แค่ชื่อไม่ต้องยืนยัน
+  assert.equal(room.saveTest(change).data.learners, 1);
   assert.equal(room.call(kid, 'startTest').data.questions.length, 2);
   assert.equal(room.saveTest({ ...change, confirmed: true }).ok, true);
   assert.match(room.call(other, 'submitTest', { answers: Object.fromEntries(old.map((q) => [q.questionId, null])) }).error, /เพิ่งถูกแก้/);

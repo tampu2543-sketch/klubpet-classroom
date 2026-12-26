@@ -18,17 +18,71 @@ function roster() {
     classIds: enrollments.filter((e) => String(e.student_id) === String(s.student_id)).map((e) => e.class_id),
   }));
   students.sort((a, b) => a.studentId.localeCompare(b.studentId, 'en', { numeric: true }));
-  return { classes: activeClasses().map((c) => ({ classId: c.class_id, name: c.name, subject: c.subject })), students };
+  const classes = readTable('Classes').map((c) => ({ classId: c.class_id, name: c.name, subject: c.subject, active: c.active === true }));
+  return { classes: classes.filter((c) => c.active), hiddenClasses: classes.filter((c) => !c.active), students };
 }
+
+const sameClass = (classes, name, subject) => classes.find((c) => c.name === name && c.subject === subject);
 
 function createClass(req) {
   const name = cleanText(req.name, 'ชื่อห้อง');
   const subject = cleanText(req.subject, 'ชื่อวิชา');
   const classes = readTable('Classes');
-  if (classes.some((c) => c.name === name && c.subject === subject)) throw userError('มีห้องนี้แล้ว');
+  const same = sameClass(classes, name, subject);
+  if (same) throw userError(same.active === true ? 'มีห้องนี้แล้ว' : 'มีห้องนี้แล้วแต่ซ่อนอยู่ กดแสดงห้องแทน');
   const classId = 'C' + nextNumber(classes.map((c) => c.class_id));
   writeTable('Classes', [...classes, { class_id: classId, name, subject, active: true }]);
   return { classId };
+}
+
+// แก้ชื่อห้อง ซ่อน หรือแสดงอีกครั้ง ข้อมูลของนักเรียนในห้องไม่เปลี่ยน
+function saveClass(req) {
+  const classes = readTable('Classes');
+  const room = classes.find((c) => c.class_id === req.classId);
+  if (!room || typeof req.active !== 'boolean') throw userError('ไม่พบห้องนี้');
+  const next = { name: cleanText(req.name, 'ชื่อห้อง'), subject: cleanText(req.subject, 'ชื่อวิชา'), active: req.active };
+  const same = sameClass(classes.filter((c) => c !== room), next.name, next.subject);
+  if (same) throw userError('มีห้องชื่อนี้แล้ว');
+  Object.assign(room, next);
+  writeTable('Classes', classes);
+  return {};
+}
+
+// แก้ข้อมูลนักเรียนหนึ่งคน รหัสประจำตัวและรหัสวิจัยแก้ไม่ได้ เพราะงานและคะแนนผูกอยู่
+function saveStudent(req) {
+  const students = readTable('Students');
+  const student = students.find((s) => String(s.student_id) === req.studentId);
+  if (!student || typeof req.inSample !== 'boolean') throw userError('ไม่พบนักเรียนคนนี้');
+  const next = { ...checkPerson(req, req.studentId, emailOwners(students)), in_sample: req.inSample };
+  if (next.in_sample !== student.in_sample) logContent(req.studentId, [['in_sample', student.in_sample, next.in_sample]]);
+  Object.assign(student, next);
+  writeTable('Students', students);
+  return {};
+}
+
+// เอาออกจากห้องอย่างเดียว บัญชี งาน และคะแนนยังอยู่ นำเข้ารหัสเดิมอีกครั้งก็กลับมา
+function leaveClass(req) {
+  const index = readTable('Enrollments').findIndex((e) => e.class_id === req.classId && String(e.student_id) === req.studentId);
+  if (index < 0) throw userError('นักเรียนคนนี้ไม่ได้อยู่ในห้องนี้');
+  openDb().getSheetByName('Enrollments').deleteRow(index + 2);
+  clearCached('Enrollments');
+  return {};
+}
+
+// รหัสของเจ้าของอีเมลแต่ละอัน
+function emailOwners(students) {
+  return new Map([...students.map((s) => [String(s.email).toLowerCase(), String(s.student_id)]), [teacherEmail(), 'teacher']]);
+}
+
+function checkPerson(raw, studentId, emailOwner) {
+  const person = {
+    name: cleanText(raw.name, 'ชื่อ'),
+    nickname: raw.nickname ? cleanText(raw.nickname, 'ชื่อเล่น') : '',
+    email: cleanText(raw.email, 'อีเมล').toLowerCase(),
+  };
+  if (!/^[\w.+-]+@[\w.-]+$/.test(person.email) || !person.email.endsWith('@' + SCHOOL_DOMAIN)) throw userError('ต้องใช้อีเมล @' + SCHOOL_DOMAIN);
+  if ((emailOwner.get(person.email) || studentId) !== studentId) throw userError('อีเมลนี้มีคนอื่นใช้แล้ว');
+  return person;
 }
 
 // เพิ่มนักเรียนใหม่ และแก้ชื่อหรืออีเมลของคนเดิม ถ้ามีแถวใดผิดจะไม่บันทึกเลย
@@ -71,23 +125,19 @@ function checkImport(rawRows, students, classes) {
 
   const errors = [];
   const ids = new Set();
-  const emailOwner = new Map(students.map((s) => [String(s.email).toLowerCase(), String(s.student_id)]));
-  emailOwner.set(teacherEmail(), 'teacher');
+  const emailOwner = emailOwners(students);
   const rows = rawRows.map((raw, i) => {
     try {
+      const studentId = cleanText(raw.studentId, 'รหัสประจำตัว');
       const row = {
-        studentId: cleanText(raw.studentId, 'รหัสประจำตัว'),
-        name: cleanText(raw.name, 'ชื่อ'),
-        nickname: raw.nickname ? cleanText(raw.nickname, 'ชื่อเล่น') : '',
-        email: cleanText(raw.email, 'อีเมล').toLowerCase(),
+        studentId,
+        ...checkPerson(raw, studentId, emailOwner),
         password: raw.password,
         classIds: classes.filter((c) => c.name === String(raw.className).trim()).map((c) => c.class_id),
       };
       if (!/^\w{1,20}$/.test(row.studentId)) throw userError('รหัสประจำตัวต้องเป็นตัวเลขหรืออักษรอังกฤษ');
-      if (!/^[\w.+-]+@[\w.-]+$/.test(row.email) || !row.email.endsWith('@' + SCHOOL_DOMAIN)) throw userError('ต้องใช้อีเมล @' + SCHOOL_DOMAIN);
       if (!row.classIds.length) throw userError('ไม่พบห้อง "' + String(raw.className).trim() + '" ให้สร้างห้องก่อน');
       if (ids.has(row.studentId)) throw userError('รหัสประจำตัวซ้ำในไฟล์');
-      if ((emailOwner.get(row.email) || row.studentId) !== row.studentId) throw userError('อีเมลนี้มีคนอื่นใช้แล้ว');
       ids.add(row.studentId);
       emailOwner.set(row.email, row.studentId);
       return row;

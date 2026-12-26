@@ -44,6 +44,9 @@ const gridPage = () => scorePage('grid', (box, { topics, fullScore }, students) 
   let failed = '';
   let timer;
 
+  // หน้านี้ไม่เปิดชิ้นงาน แก้ตัวเลขของคนที่ตรวจแล้วจึงยังผูกกับฉบับเดิมที่ครูตรวจ
+  const versionIds = new Map(students.map((s) => [s.studentId, isGraded(s) ? s.gradedId : lastVersion(s)?.submissionId || '']));
+
   const rows = students.map((s, i) => {
     const input = el('input', { value: s.status === 'not_submitted' ? '' : String(s.score), inputMode: 'numeric', autocomplete: 'off', maxLength: 3 });
     const stars = el('small');
@@ -95,7 +98,7 @@ const gridPage = () => scorePage('grid', (box, { topics, fullScore }, students) 
   }
 
   function queue(s) {
-    pending.set(s.studentId, { studentId: s.studentId, score: s.score, status: s.status });
+    pending.set(s.studentId, { studentId: s.studentId, submissionId: versionIds.get(s.studentId), score: s.score, status: s.status });
     clearTimeout(timer);
     timer = setTimeout(flush, 1200);
     show();
@@ -205,6 +208,7 @@ const gradePage = () => scorePage('grade', (box, { topics, fullScore, rubric }, 
       return;
     }
 
+    const shownId = lastVersion(s).submissionId; // ฉบับที่ครูเห็นอยู่ คะแนนผูกกับฉบับนี้
     const draft = { score: s.score, levels: rubric.map((_, i) => s.levels[i] || 0), bonus: s.bonus, helpLevel: s.helpLevel };
     const result = el('p', { className: 'result' });
     const save = el('button', { className: 'btn btn-pink', type: 'button' }, 'บันทึกและคนถัดไป');
@@ -229,14 +233,15 @@ const gradePage = () => scorePage('grade', (box, { topics, fullScore, rubric }, 
     const memo = el('textarea', { rows: 2, maxLength: 500, value: s.note, placeholder: 'เช่น ต้องช่วยแนะนำตอนแก้บล็อกวนซ้ำ', oninput: () => { dirty = true; } });
 
     save.onclick = () => busy(save, message, 'กำลังบันทึก...', async () => {
-      const row = { studentId: s.studentId, helpLevel: draft.helpLevel, note: memo.value.trim(), ...(rubric.length ? { levels: draft.levels } : { score: draft.score }), ...(pretest ? {} : { bonus: draft.bonus }) };
-      const { stars } = await saveApi('saveScores', { topicId, rows: [row] });
-      Object.assign(s, { ...row, stars: stars[s.studentId] ?? '', gradedId: lastVersion(s).submissionId });
+      const row = { studentId: s.studentId, submissionId: shownId, helpLevel: draft.helpLevel, note: memo.value.trim(), ...(rubric.length ? { levels: draft.levels } : { score: draft.score }), ...(pretest ? {} : { bonus: draft.bonus }) };
+      const { stars, versions } = await saveApi('saveScores', { topicId, rows: [row] });
+      Object.assign(s, { ...row, stars: stars[s.studentId] ?? '', gradedId: shownId, versions: versions[s.studentId] });
+      const newer = isWaiting(s) ? ' นักเรียนส่งฉบับใหม่เข้ามาระหว่างตรวจ คะแนนนี้เป็นของฉบับที่ครูเห็น' : '';
       if (s !== current) { showList(); return; } // ครูเปลี่ยนไปดูคนอื่นระหว่างบันทึก
       dirty = false;
       current = nextWaiting() || s;
       showList();
-      showDetail(current === s ? `บันทึกคะแนนของ ${s.name} แล้ว ไม่มีคนอื่นที่รอตรวจ` : `บันทึกคะแนนของ ${s.name} แล้ว`);
+      showDetail(current === s ? `บันทึกคะแนนของ ${s.name} แล้ว${newer || ' ไม่มีคนอื่นที่รอตรวจ'}` : `บันทึกคะแนนของ ${s.name} แล้ว${newer}`);
     });
 
     detail.replaceChildren(

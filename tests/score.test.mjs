@@ -9,7 +9,9 @@ const SHORT = { type: 'short', prompt: 'เล่าสั้น ๆ', required:
 const scoreRow = (room, id, topicId = 'T1') => room.table('TopicScores').find((s) => s.student_id === id && s.topic_id === topicId);
 const starsOf = (room, id, topicId) => room.table('Progress').find((p) => p.student_id === id && p.topic_id === topicId)?.work_stars;
 let count = 0;
-const grade = (room, topicId, ...rows) => room.asTeacher('saveScores', { requestId: `grade-${++count}-xx`, topicId, rows });
+// เหมือนหน้าเว็บ: ส่งรหัสฉบับที่เห็นไปด้วย
+const seen = (room, topicId, studentId) => room.asTeacher('scores', { classId: 'C1', topicId }).data.students.find((s) => s.studentId === studentId)?.versions.at(-1)?.submissionId || '';
+const grade = (room, topicId, ...rows) => room.asTeacher('saveScores', { requestId: `grade-${++count}-xx`, topicId, rows: rows.map((r) => ({ submissionId: seen(room, topicId, r.studentId), ...r })) });
 
 function withMissions() {
   const room = withVideo();
@@ -239,6 +241,37 @@ test('E1: ว่าง ศูนย์ และไม่ส่ง แยกก�
   assert.match(room.asTeacher('saveTopic', { topicId: 'T1', title: 'x', summary: 'x', imageSize: 480, fullScore: 10, hasVideo: false, videos: [], confirmed: true }).error, /เปลี่ยนคะแนนเต็มไม่ได้/);
 });
 
+test('นักเรียนส่งฉบับใหม่ระหว่างครูตรวจ: คะแนนเป็นของฉบับที่ครูเห็น และขึ้นว่ามีฉบับใหม่', () => {
+  const room = withMissions();
+  const [kid] = room.kids;
+  room.learn(kid, 'T1');
+  room.answer(kid, [0, 2]);
+  room.finish(kid, 'T2');
+  const work = { T0: { levels: [4, 4, 3, 3] }, T2: { score: 8 } };
+  for (const [topicId, points] of Object.entries(work)) {
+    const find = () => room.asTeacher('scores', { classId: 'C1', topicId }).data.students[0];
+    const first = seen(room, topicId, '1001'); // ครูเปิดหน้าตรวจ เห็นฉบับนี้
+    assert.equal(room.send(kid, room.missionOf(topicId), SB3).ok, true); // แล้วนักเรียนส่งใหม่ก่อนครูกดบันทึก
+    const reply = grade(room, topicId, { studentId: '1001', submissionId: first, ...points });
+    const latest = seen(room, topicId, '1001');
+    assert.notEqual(latest, first);
+    assert.equal(reply.data.versions['1001'].at(-1).submissionId, latest); // หน้าเว็บรู้ทันทีว่ามีฉบับใหม่กว่า
+    assert.deepEqual([find().gradedId, find().versions.length], [first, 2]);
+    assert.equal(room.table(topicId === 'T0' ? 'RubricScores' : 'TopicScores').find((r) => r.topic_id === topicId).submission_id, first);
+    grade(room, topicId, { studentId: '1001', ...points }); // ตรวจฉบับใหม่แล้วจึงหายจากรอตรวจ
+    assert.equal(find().gradedId, latest);
+  }
+});
+
+test('รหัสฉบับต้องเป็นงานนี้ของนักเรียนคนนี้ และไม่เดาให้ถ้าไม่ส่งมา', () => {
+  const room = withVideo();
+  const [, other] = room.kids;
+  room.send(other, room.missionOf('T0'), SB3);
+  const levels = [4, 4, 3, 3];
+  for (const submissionId of [undefined, '', 'no-such-id', seen(room, 'T0', '1002')]) assert.equal(grade(room, 'T0', { studentId: '1001', submissionId, levels }).ok, false);
+  assert.equal(room.table('RubricScores').length, 0);
+});
+
 test('รูบริก: ครบ 4 ด้าน เฉพาะคนที่ส่ง ล็อกเกณฑ์เมื่อให้คะแนนแรก และก่อนเรียนไม่มีดาว', () => {
   const room = withVideo();
   const good = { studentId: '1001', levels: [4, 3, 2, 1], helpLevel: 1, note: 'ช่วยดูบล็อกวนซ้ำ' };
@@ -263,7 +296,7 @@ test('ชิ้นงานที่ส่งแล้วได้อย่า�
   room.answer(kid, [0, 2]);
   room.finish(kid, 'T2');
   assert.equal(room.step(kid, 'lessons').data[2].workSent, true);
-  const req = { requestId: 'grade-same', topicId: 'T2', rows: [{ studentId: '1001', score: 1, bonus: 1, helpLevel: '', note: '' }] };
+  const req = { requestId: 'grade-same', topicId: 'T2', rows: [{ studentId: '1001', submissionId: seen(room, 'T2', '1001'), score: 1, bonus: 1, helpLevel: '', note: '' }] };
   assert.equal(room.asTeacher('saveScores', req).data.stars['1001'], 5);
   room.asTeacher('saveScores', req);
   const row = room.table('Progress').find((p) => p.student_id === '1001' && p.topic_id === 'T2');

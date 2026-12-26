@@ -26,6 +26,8 @@ function mainSubmissions(topic) {
   return byStudent;
 }
 
+const versionList = (versions) => versions.map((s) => ({ submissionId: s.submission_id, version: s.version, fileName: s.file_name, hasFile: s.file_id !== '' }));
+
 function scores(req) {
   const topics = sortedTopics();
   const topic = topics.find((t) => t.topic_id === req.topicId);
@@ -53,13 +55,14 @@ function scores(req) {
         gradedId: row ? row.submission_id : '',
         stars: mine ? mine.work_stars : '',
         bonus: (mine && mine.bonus_stars) || 0,
-        versions: versions.map((s) => ({ submissionId: s.submission_id, version: s.version, fileName: s.file_name, hasFile: s.file_id !== '' })),
+        versions: versionList(versions),
       };
     }),
   };
 }
 
-// rows: [{ studentId, score, status, levels, helpLevel, note, bonus }] ส่งเฉพาะช่องที่ต้องการแก้
+// submissionId คือฉบับที่หน้าจอครูแสดงตอนตรวจ
+// rows: [{ studentId, submissionId, score, status, levels, helpLevel, note, bonus }] ส่งเฉพาะช่องที่ต้องการแก้
 function saveScores(req) {
   const topic = readTable('Topics').find((t) => t.topic_id === req.topicId);
   if (!topic) throw userError('ไม่พบเรื่องนี้');
@@ -109,7 +112,8 @@ function saveScores(req) {
   writeTable(name, saved);
   if (topic.kind !== 'pretest_work') writeTable('Progress', progress);
   if (log.length) appendRows('ScoreLog', log);
-  return { stars };
+  // ฉบับทั้งหมดตอนนี้ ให้หน้าเว็บขึ้น "ฉบับใหม่" ได้ทันทีถ้านักเรียนส่งเพิ่มระหว่างครูตรวจ
+  return { stars, versions: Object.fromEntries(list.map((r) => [r.studentId, versionList(sent.get(r.studentId) || [])])) };
 }
 
 function findOrAdd(rows, name, studentId, topicId) {
@@ -121,9 +125,13 @@ function findOrAdd(rows, name, studentId, topicId) {
   return row;
 }
 
-function lastSubmissionId(sent, studentId) {
-  const versions = sent.get(studentId);
-  return versions ? versions[versions.length - 1].submission_id : '';
+// คะแนนผูกกับฉบับที่ครูเห็น ไม่ใช่ฉบับล่าสุดตอนบันทึก '' = ตอนนั้นยังไม่มีฉบับที่ส่ง
+function gradedVersion(sent, row) {
+  const versions = sent.get(row.studentId) || [];
+  if (row.submissionId === undefined && versions.length) throw userError('หน้านี้เป็นรุ่นเก่า เปิดหน้านี้ใหม่แล้วบันทึกอีกครั้ง');
+  const id = row.submissionId || '';
+  if (id && !versions.some((s) => s.submission_id === id)) throw userError('ไม่พบฉบับที่ตรวจของนักเรียนคนนี้ เปิดหน้านี้ใหม่');
+  return id;
 }
 
 function commonValues(row) {
@@ -141,17 +149,19 @@ function numberValues(row, topic, sent) {
   const status = row.status || '';
   if (status && (status !== 'not_submitted' || topic.kind !== 'worksheet' || row.score !== '')) throw userError('บันทึกว่าไม่ส่งได้เฉพาะใบงานที่ไม่มีคะแนน');
   if (row.score !== '' && !(Number.isInteger(row.score) && row.score >= 0 && row.score <= topic.full_score)) throw userError('คะแนนต้องเป็นเลข 0 ถึง ' + topic.full_score);
-  return { score: row.score, status, full_score: topic.full_score, submission_id: row.score === '' ? '' : lastSubmissionId(sent, row.studentId), ...commonValues(row) };
+  return { score: row.score, status, full_score: topic.full_score, submission_id: row.score === '' ? '' : gradedVersion(sent, row), ...commonValues(row) };
 }
 
 function rubricValues(row, sent, rubric) {
   if (!sent.has(row.studentId)) throw userError('คนนี้ยังไม่ส่งงาน');
+  const submissionId = gradedVersion(sent, row);
+  if (!submissionId) throw userError('ไม่พบฉบับที่ตรวจของนักเรียนคนนี้ เปิดหน้านี้ใหม่');
   const levels = Array.isArray(row.levels) ? row.levels : [];
   if (levels.length !== 4 || levels.some((n) => ![1, 2, 3, 4].includes(n))) throw userError('ให้คะแนนให้ครบทั้ง 4 ด้าน');
   return {
     ...Object.fromEntries(DIMENSIONS.map((d, i) => [d, levels[i]])),
     rubric_version: rubric[0].version,
-    submission_id: lastSubmissionId(sent, row.studentId),
+    submission_id: submissionId,
     ...commonValues(row),
   };
 }

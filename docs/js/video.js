@@ -108,8 +108,10 @@ function videoPlayer(video) {
   function toggleFull() {
     if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
     else if (box.classList.contains('full')) setFull(false);
-    else if (box.requestFullscreen) box.requestFullscreen().catch(() => setFull(true));
-    else setFull(true); // ไอโฟนเต็มจอแบบปกติไม่ได้ ใช้วิธีขยายกล่องแทน จะได้ไม่เปิดตัวเล่นของเครื่อง
+    else if (box.requestFullscreen && !/iPhone/.test(navigator.userAgent)) {
+      // หมุนเป็นแนวนอนให้เลย แม้เครื่องล็อกการหมุนไว้ เครื่องที่สั่งหมุนไม่ได้ก็ยังเต็มจอ
+      box.requestFullscreen().then(() => screen.orientation?.lock?.('landscape').catch(() => {}), () => setFull(true));
+    } else setFull(true); // ไอโฟนสั่งหมุนไม่ได้ จึงขยายกล่องแทน แล้วหมุนกล่องด้วย CSS
   }
 
   function setFull(on) {

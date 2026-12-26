@@ -41,6 +41,8 @@ function homePage() {
     const now = currentTopic(topics);
     const ring = el('div', { className: 'ring' }, el('span', {}, `${finished}/${episodes.length}`));
     ring.style.setProperty('--p', (finished / episodes.length) * 100);
+    const finishedTests = el('b', {}, '...'); // เติมทีหลัง หน้าแรกจะได้ไม่ต้องรอ
+    callApi('tests').then((tests) => { finishedTests.textContent = `ทำเสร็จแล้ว ${tests.filter((t) => t.attempts).length} ชุด`; }, () => { finishedTests.textContent = '-'; });
     page.replaceChildren(
       el('section', { className: 'panel wood hero' },
         el('div', {}, el('p', {}, UNIT_TITLE), el('h1', {}, 'สวัสดี ' + (user.nickname || user.name)),
@@ -51,7 +53,8 @@ function homePage() {
           goLearn(now))),
       el('div', { className: 'stats' },
         el('div', { className: 'panel row' }, ring, el('div', {}, el('small', {}, 'ความคืบหน้ารวม'), el('b', {}, `เรียนจบ ${finished} จาก ${episodes.length}`))),
-        el('div', { className: 'panel' }, el('small', {}, 'ดูวิดีโอจบรอบแรก'), el('b', {}, `${topics.filter((t) => t.videoDone).length} เรื่อง`))),
+        el('div', { className: 'panel' }, el('small', {}, 'ดูวิดีโอจบรอบแรก'), el('b', {}, `${topics.filter((t) => t.videoDone).length} เรื่อง`)),
+        el('div', { className: 'panel' }, el('small', {}, 'แบบทดสอบ'), finishedTests)),
       table(['เรื่อง', 'สถานะ', 'ดาวที่ได้'], topics.map((t) => [isTask(t) ? t.title : `${t.sort} ${t.title}`, pill(STATES[t.state]), starText(t)])),
     );
   });

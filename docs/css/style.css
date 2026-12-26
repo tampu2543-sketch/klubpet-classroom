@@ -131,7 +131,8 @@ button.pill[disabled] { cursor: default; }
 
 /* ภารกิจ */
 fieldset { border: 2px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 0; min-width: 0; }
-legend { font-weight: 600; }
+legend { font-weight: 600; float: left; width: 100%; padding: 0; } /* float ให้คำถามยาวอยู่ในกรอบ */
+legend + * { clear: both; }
 input[type=radio] { width: 22px; height: 22px; flex: none; padding: 0; accent-color: var(--blue); }
 .option { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 400; cursor: pointer; }
 .option:has(:checked) { background: var(--sky); border-radius: 10px; }

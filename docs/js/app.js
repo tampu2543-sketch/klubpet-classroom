@@ -6,7 +6,7 @@ const MENUS = {
   student: [
     ['home', 'หน้าแรก', homePage],
     ['lessons', 'บทเรียน', lessonsPage],
-    ['tests', 'แบบทดสอบ', soon],
+    ['tests', 'แบบทดสอบ', testsPage],
   ],
   teacher: [
     ['teacher', 'ภาพรวมห้อง', soon],
@@ -15,6 +15,7 @@ const MENUS = {
     ['student', 'รายคน', usagePage],
     ['export', 'ส่งออกข้อมูล', soon],
     ['manage', 'จัดการเรื่องเรียน', managePage],
+    ['quizzes', 'แบบทดสอบ', testManagePage],
     ['students', 'นักเรียนและห้อง', studentsPage],
   ],
 };

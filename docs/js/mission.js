@@ -73,14 +73,30 @@ function missionCard(mission, title, afterSend) {
 }
 
 function choiceForm({ missionId, questions, sent }) {
-  const sets = questions.map((q, n) => el('fieldset', { disabled: sent.length > 0 }, el('legend', {}, `${n + 1}. ${q.question}`),
-    ...q.options.map((option, i) => el('label', { className: 'option' }, el('input', { type: 'radio', name: `${missionId}-${n}`, value: i, checked: q.chosen === i }), option)),
-    sent.length ? el('p', { className: q.correct ? 'right' : 'wrong' }, q.correct ? '✓ ถูก' : '✗ ยังไม่ถูก') : ''));
+  const sets = questions.map((q, n) => questionField(q, n, `${missionId}-${n}`, sent.length > 0));
   return { box: el('div', { className: 'stack' }, ...sets), read: () => {
-    const picked = sets.map((set) => set.querySelector('input:checked'));
+    const picked = sets.map(readAnswer);
     if (picked.includes(null)) throw new Error('ยังตอบไม่ครบทุกข้อ');
-    return { answers: Object.fromEntries(picked.map((input, i) => [questions[i].questionId, Number(input.value)])) };
+    return { answers: Object.fromEntries(picked.map((answer, i) => [questions[i].questionId, answer])) };
   } };
+}
+
+// ข้อสอบหนึ่งข้อ ใช้ทั้งภารกิจและแบบทดสอบ answered คือส่งแล้ว จึงแสดงถูกหรือยังไม่ถูก
+function questionField(q, n, name, answered = false) {
+  const text = el('input', { maxLength: 200, value: q.text || '', autocomplete: 'off' });
+  text.setAttribute('aria-label', `คำตอบข้อ ${n + 1}`);
+  return el('fieldset', { disabled: answered }, el('legend', {}, `${n + 1}. ${q.question}`),
+    ...(q.type === 'short' ? [text] : q.options.map((option, i) => el('label', { className: 'option' }, el('input', { type: 'radio', name, value: i, checked: q.chosen === i }), option))),
+    answered ? el('p', { className: q.correct ? 'right' : 'wrong' }, q.correct ? '✓ ถูก' : '✗ ยังไม่ถูก') : '',
+    q.key ? el('p', {}, 'เฉลย: ' + q.key) : '');
+}
+
+// ยังไม่ได้ตอบคืน null
+function readAnswer(set) {
+  const text = set.querySelector('input:not([type=radio])');
+  if (text) return text.value.trim() || null;
+  const picked = set.querySelector('input:checked');
+  return picked ? Number(picked.value) : null;
 }
 
 function shortForm() {

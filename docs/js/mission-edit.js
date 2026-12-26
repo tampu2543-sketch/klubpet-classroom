@@ -19,6 +19,15 @@ function parseQuestions(text) {
 
 const emptyQuestion = () => ({ question: '', options: ['', ''], answer: -1 });
 
+// ตัวเลือกที่เว้นว่างไม่ส่งไป และเลื่อนเลขเฉลยให้ตรง ข้อตอบสั้นรับคำตอบบรรทัดละแบบ
+function readQuestions(questions) {
+  return questions.map((q) => {
+    if (q.type === 'short') return { type: 'short', question: q.question, accepted: q.accepted.filter((a) => a.trim()) };
+    const kept = q.options.map((text, i) => ({ text, i })).filter((o) => o.text.trim());
+    return { type: 'choice', question: q.question, options: kept.map((o) => o.text), answer: kept.findIndex((o) => o.i === q.answer) };
+  });
+}
+
 function missionEditor(topic, changed) {
   const list = topic.missions.map((m) => ({ ...m, questions: m.questions.map((q) => ({ ...q, options: [...q.options] })) }));
   if (topic.kind !== 'worksheet' && !list.some((m) => m.main)) {
@@ -46,18 +55,15 @@ function missionEditor(topic, changed) {
   }
   draw();
 
-  // ตัวเลือกที่เว้นว่างไม่ส่งไป และเลื่อนเลขเฉลยให้ตรง
-  const read = () => list.map((m) => ({ ...m, questions: m.questions.map((q) => {
-    const kept = q.options.map((text, i) => ({ text, i })).filter((o) => o.text.trim());
-    return { question: q.question, options: kept.map((o) => o.text), answer: kept.findIndex((o) => o.i === q.answer) };
-  }) }));
+  const read = () => list.map((m) => ({ ...m, questions: readQuestions(m.questions) }));
   const task = isTask(topic);
   return { read, box: el('div', { className: 'stack' }, el('h3', {}, task ? 'งานที่ต้องส่ง' : 'ภารกิจ'),
     topic.kind === 'worksheet' ? el('small', {}, 'ตอนนี้ใช้ใบงานกระดาษ ครูกรอกคะแนนในหน้ากรอกคะแนน ภารกิจในเว็บไม่นับ E1') : '',
     rows, task ? '' : el('div', { className: 'row' }, el('label', {}, 'ชนิดภารกิจ', type), add)) };
 }
 
-function questionEditor(questions, update) {
+// withShort: แบบทดสอบมีข้อตอบสั้นได้ ภารกิจเลือกตอบไม่มี
+function questionEditor(questions, update, withShort = false) {
   const paste = el('textarea', { rows: 6, placeholder: '1. คำถามข้อแรก\nก. ตัวเลือก\n*ข. ตัวเลือกที่ถูก\n2. คำถามข้อสอง' });
   paste.addEventListener('input', (e) => e.stopPropagation());
   const note = el('p', { className: 'message', role: 'status' });
@@ -76,15 +82,21 @@ function questionEditor(questions, update) {
       const warning = el('small', { className: 'wrong', hidden: q.answer >= 0 }, 'ยังไม่ได้เลือกข้อที่ถูก');
       return el('div', { className: 'question stack' },
         el('div', { className: 'line' }, el('b', {}, `${n + 1}.`), question, small('ลบข้อ', () => update(() => questions.splice(n, 1)))),
-        ...q.options.map((text, i) => {
+        ...(q.type === 'short' ? [acceptedEditor(q)] : [...q.options.map((text, i) => {
           const radio = el('input', { type: 'radio', name: group, checked: q.answer === i, onchange: () => { q.answer = i; warning.hidden = true; } });
           radio.setAttribute('aria-label', `ตัวเลือก ${i + 1} เป็นข้อที่ถูก`);
           const option = el('input', { value: text, placeholder: `ตัวเลือก ${i + 1}`, oninput: () => { q.options[i] = option.value; } });
           return el('div', { className: 'line' }, radio, option);
         }),
-        warning, el('div', {}, small('+ ตัวเลือก', () => update(() => q.options.push('')))));
+        warning, el('div', {}, small('+ ตัวเลือก', () => update(() => q.options.push(''))))]));
     }),
-    el('div', {}, small('+ เพิ่มข้อ', () => update(() => questions.push(emptyQuestion())))),
+    el('div', { className: 'row' }, small(withShort ? '+ ข้อเลือกตอบ' : '+ เพิ่มข้อ', () => update(() => questions.push(emptyQuestion()))),
+      withShort ? small('+ ข้อตอบสั้น', () => update(() => questions.push({ type: 'short', question: '', options: [], accepted: [] }))) : ''),
     el('details', {}, el('summary', {}, 'วางหลายข้อพร้อมกัน'),
       el('div', { className: 'stack' }, el('small', {}, 'ขึ้นต้นข้อด้วยเลข ตัวเลือกด้วย ก. ข. ค. และใส่ * หน้าข้อที่ถูก แยกแล้วตรวจแก้ได้ก่อนบันทึก'), paste, el('div', {}, small('แยกเป็นข้อ', split)), note)));
+}
+
+function acceptedEditor(q) {
+  const accepted = el('textarea', { rows: 2, value: q.accepted.join('\n'), placeholder: 'บรรทัดละแบบ เช่น\n40\nสี่สิบ', oninput: () => { q.accepted = accepted.value.split('\n'); } });
+  return el('label', {}, 'คำตอบที่ยอมรับ (บรรทัดละแบบ ไม่สนช่องว่าง ตัวพิมพ์ และเลขไทย)', accepted);
 }

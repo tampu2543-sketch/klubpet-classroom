@@ -16,6 +16,10 @@ const USER_ACTIONS = {
   accept: (req, user) => accept(req, user),
   submit: (req, user) => submit(req, user),
   watch: (req, user) => watch(req, user),
+  tests: (req, user) => publishedTests(user),
+  startTest: (req, user) => startTest(req.testId, user),
+  submitTest: (req, user) => submitTest(req, user),
+  testReview: (req, user) => testReview(req.testId, user),
 };
 
 const TEACHER_ACTIONS = {
@@ -28,10 +32,15 @@ const TEACHER_ACTIONS = {
   submissionFile: (req) => submissionFile(req.submissionId),
   scores: (req) => scores(req),
   saveScores: (req) => once(req.requestId, () => saveScores(req)),
+  testList: () => testList(),
+  saveTest: (req) => once(req.requestId, () => saveTest(req)),
+  testResults: (req) => testResults(req),
+  fixAnswer: (req) => once(req.requestId, () => fixAnswer(req)),
   unlock: (req) => once(req.requestId, () => unlock(req)),
   topics: () => topicList(),
   saveTopic: (req) => once(req.requestId, () => saveTopic(req)),
   fillSampleLessons: (req) => once(req.requestId, () => fillSampleLessons()),
+  fillSampleTest: (req) => once(req.requestId, () => fillSampleTest()),
   startLoadTest: (req) => once(req.requestId, () => startLoadTest()),
 };
 

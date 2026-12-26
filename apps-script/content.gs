@@ -81,13 +81,17 @@ function saveTopic(req) {
   }
   Object.assign(topic, next);
   writeTable('Topics', topics);
-  if (changes.length) {
-    appendRows('ContentLog', changes.map(([field, before, after]) => ({
-      at: isoAt(Date.now()), topic_id: req.topicId, field, old_value: String(before), new_value: String(after),
-    })));
-  }
+  logContent(req.topicId, changes);
   clearCached('Topics', 'Videos', 'Missions', 'Questions');
   return { published: next.published, missing };
+}
+
+// id คือรหัสเรื่องหรือรหัสแบบทดสอบ
+function logContent(id, changes) {
+  if (!changes.length) return;
+  appendRows('ContentLog', changes.map(([field, before, after]) => ({
+    at: isoAt(Date.now()), topic_id: id, field, old_value: String(before), new_value: String(after),
+  })));
 }
 
 function checkClips(list) {
@@ -129,15 +133,21 @@ function checkMissions(list, topic) {
   return [main, ...(TASK_KINDS.includes(topic.kind) ? [] : missions.filter((m) => !m.main))];
 }
 
-function checkQuestions(list, label) {
+// ข้อตอบสั้นมีเฉพาะในแบบทดสอบ และมีคำตอบที่ยอมรับได้หลายแบบ
+function checkQuestions(list, label, allowShort) {
   if (!Array.isArray(list) || !list.length || list.length > 50) throw userError(label + 'ต้องมี 1 ถึง 50 ข้อ');
   return list.map((q, i) => {
     const place = label + 'ข้อ ' + (i + 1) + ' ';
     const question = longText(q.question, place + 'คำถาม', 500);
+    if (allowShort && q.type === 'short') {
+      const accepted = (Array.isArray(q.accepted) ? q.accepted : []).map((a) => String(a).trim()).filter(Boolean);
+      if (!accepted.length || accepted.join('').length > 1000) throw userError(place + 'ยังไม่ได้ใส่คำตอบที่ถูก หรือใส่ยาวเกินไป');
+      return { type: 'short', question, options: '', answer: JSON.stringify(accepted) };
+    }
     const options = (Array.isArray(q.options) ? q.options : []).map((o) => String(o).trim()).filter(Boolean);
     if (options.length < 2 || options.length !== q.options.length) throw userError(place + 'ต้องมีตัวเลือกอย่างน้อย 2 ตัว และห้ามเว้นว่าง');
     if (!Number.isInteger(q.answer) || !options[q.answer]) throw userError(place + 'ยังไม่ได้เลือกเฉลย');
-    return { question, options: JSON.stringify(options), answer: String(q.answer) };
+    return { type: 'choice', question, options: JSON.stringify(options), answer: String(q.answer) };
   });
 }
 
@@ -168,15 +178,10 @@ function planMissions(topic, wanted) {
     if (!isNew && mission.sort !== values.sort) log.push([mission.mission_id + '.sort', mission.sort, values.sort]);
     Object.assign(mission, values);
 
-    const same = (q) => q.question + q.options + q.answer;
-    const active = questions.filter((q) => q.parent_id === mission.mission_id && q.active === true).sort((a, b) => a.sort - b.sort);
-    if (active.map(same).join('\n') === want.questions.map(same).join('\n')) return;
+    const before = replaceQuestions(questions, mission.mission_id, want.questions);
+    if (before === null) return;
     if (!isNew) changedIds.add(mission.mission_id);
-    log.push([mission.mission_id + '.questions', active.map((q) => q.question_id).join(' '), want.questions.length + ' ข้อ']);
-    active.forEach((q) => { q.active = false; });
-    want.questions.forEach((q, n) => questions.push({
-      question_id: 'Q' + nextNumber(questions.map((x) => x.question_id)), parent_id: mission.mission_id, sort: n + 1, type: 'choice', ...q, active: true,
-    }));
+    log.push([mission.mission_id + '.questions', before, want.questions.length + ' ข้อ']);
   });
   old.filter((m) => !kept.has(m)).forEach((m) => {
     m.active = false;
@@ -184,6 +189,16 @@ function planMissions(topic, wanted) {
     log.push(['missions', m.mission_id + ' ' + m.type, '']);
   });
   return { missions, questions, log, changedIds };
+}
+
+// ถ้าข้อสอบเปลี่ยน ปิดข้อเดิมแล้วเพิ่มข้อใหม่ และคืนรหัสข้อเดิม ถ้าไม่เปลี่ยนคืน null
+function replaceQuestions(questions, parentId, wanted) {
+  const same = (q) => q.type + q.question + q.options + q.answer;
+  const active = questions.filter((q) => q.parent_id === parentId && q.active === true).sort((a, b) => a.sort - b.sort);
+  if (active.map(same).join('\n') === wanted.map(same).join('\n')) return null;
+  active.forEach((q) => { q.active = false; });
+  wanted.forEach((q, i) => questions.push({ question_id: 'Q' + nextNumber(questions.map((x) => x.question_id)), parent_id: parentId, sort: i + 1, ...q, active: true }));
+  return active.map((q) => q.question_id).join(' ');
 }
 
 function filesFolder() {

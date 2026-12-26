@@ -121,6 +121,19 @@ function fillSampleLessons() {
   return {};
 }
 
+function fillSampleTest() {
+  if (!openDb().getName().includes('(ทดลอง)')) throw userError('ใช้ได้เฉพาะระบบทดลอง');
+  const title = '(ตัวอย่าง) ทบทวนลำดับขั้นตอนและการทำซ้ำ';
+  const old = readTable('Tests').find((t) => t.title === title);
+  return saveTest({
+    testId: old && old.test_id, unitId: 'U1', title, published: true, confirmed: true, questions: [
+      { type: 'choice', question: 'โปรแกรมใน Scratch ทำงานจากไหนไปไหน', options: ['ล่างขึ้นบน', 'บนลงล่าง', 'ขวาไปซ้าย'], answer: 1 },
+      { type: 'choice', question: 'ถ้าอยากให้ตัวละครเดินซ้ำ 10 รอบ ใช้บล็อกใด', options: ['ทำซ้ำ', 'พูด', 'ซ่อน'], answer: 0 },
+      { type: 'short', question: 'ทำซ้ำ 4 ครั้ง ครั้งละ 10 ก้าว ตัวละครเดินทั้งหมดกี่ก้าว', accepted: ['40', '40 ก้าว', 'สี่สิบ'] },
+    ],
+  });
+}
+
 function samplePicture([title, ...lines]) {
   const text = (value, y, size, color) => '<text x="320" y="' + y + '" font-size="' + size + '" fill="' + color + '" text-anchor="middle" font-family="sans-serif" font-weight="bold">' + value + '</text>';
   return '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="360" fill="#CFEAFB"/><rect y="310" width="640" height="50" fill="#8B5A2B"/>'

@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="th" data-version="pda52f035ad">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ระบบห้องเรียนออนไลน์</title>
+  <link rel="icon" href="logo.png">
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;600;700&display=swap" rel="stylesheet">
+  <link href="css/style.css?v=pda52f035ad" rel="stylesheet">
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs><linearGradient id="goldgrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE68A"/><stop offset="1" stop-color="#E9A23B"/></linearGradient><symbol id="star" viewBox="0 0 24 24"><path d="M12 2.8l2.84 5.75 6.35.92-4.6 4.48 1.09 6.31L12 17.3l-5.68 2.99 1.09-6.31-4.6-4.48 6.35-.92z" fill="url(#goldgrad)" stroke="#5A3818" stroke-width="1.3" stroke-linejoin="round"/><path d="M7.6 9.6l1.6-.4" stroke="#fff" stroke-width="1.3" stroke-linecap="round" opacity=".85" fill="none"/></symbol></defs></svg>
+  <p id="env" class="env" hidden>ระบบทดลอง ข้อมูลในนี้ไม่ใช้ในงานวิจัย</p>
+
+  <p id="opening" class="center">กำลังเปิด...</p>
+
+  <main id="login" class="login-wrap" hidden>
+    <div class="login-card">
+      <section class="login-brand">
+        <img src="logo.png" alt="ตราโรงเรียนกลับเพชรศึกษา">
+        <h1>ระบบห้องเรียนออนไลน์</h1>
+        <p><b>โรงเรียนกลับเพชรศึกษา จังหวัดสงขลา<br>รายวิชาวิทยาการคำนวณ</b></p>
+        <small>By krufis.com</small>
+      </section>
+      <section class="login-form">
+        <h2>เข้าสู่ระบบ</h2>
+        <p class="muted">ใช้อีเมลของโรงเรียน</p>
+        <div id="google"></div>
+        <p class="or">หรือ</p>
+        <form id="password-form">
+          <label>อีเมล <input name="email" type="email" autocomplete="username" required></label>
+          <label>รหัสผ่าน <input name="password" type="password" autocomplete="current-password" required></label>
+          <button class="btn">เข้าสู่ระบบ</button>
+        </form>
+        <p id="login-message" class="message" role="status"></p>
+        <p class="muted center">ลืมรหัสผ่าน ให้บอกคุณครูเพื่อรีเซ็ต</p>
+      </section>
+    </div>
+  </main>
+
+  <div id="app" hidden>
+    <header class="topbar wood">
+      <img src="logo.png" alt="">
+      <div class="sysname">ระบบห้องเรียนออนไลน์<small id="room-line"></small></div>
+      <div class="user"><b id="user-name"></b><small id="user-role"></small></div>
+      <button id="logout" class="btn" type="button">ออกจากระบบ</button>
+    </header>
+    <div class="body">
+      <nav id="menu" class="panel nav" aria-label="เมนู"></nav>
+      <main id="page"></main>
+    </div>
+  </div>
+
+  <footer>ระบบห้องเรียนออนไลน์ รายวิชาวิทยาการคำนวณ โรงเรียนกลับเพชรศึกษา</footer>
+
+  <script src="https://accounts.google.com/gsi/client"></script>
+  <script src="js/config.js?v=pda52f035ad"></script>
+  <script src="js/api.js?v=pda52f035ad"></script>
+  <script src="js/ui.js?v=pda52f035ad"></script>
+  <script src="js/students.js?v=pda52f035ad"></script>
+  <script src="js/watch.js?v=pda52f035ad"></script>
+  <script src="js/video.js?v=pda52f035ad"></script>
+  <script src="js/lessons.js?v=pda52f035ad"></script>
+  <script src="js/mission.js?v=pda52f035ad"></script>
+  <script src="js/mission-edit.js?v=pda52f035ad"></script>
+  <script src="js/score.js?v=pda52f035ad"></script>
+  <script src="js/tests.js?v=pda52f035ad"></script>
+  <script src="js/test-edit.js?v=pda52f035ad"></script>
+  <script src="js/loadtest.js?v=pda52f035ad"></script>
+  <script src="js/manage.js?v=pda52f035ad"></script>
+  <script src="js/usage.js?v=pda52f035ad"></script>
+  <script src="js/overview.js?v=pda52f035ad"></script>
+  <script src="js/export.js?v=pda52f035ad"></script>
+  <script src="js/rubric.js?v=pda52f035ad"></script>
+  <script src="js/app.js?v=pda52f035ad"></script>
+</body>
+</html>

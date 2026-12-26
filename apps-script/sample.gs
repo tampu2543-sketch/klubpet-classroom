@@ -134,6 +134,13 @@ function fillSampleTest() {
   });
 }
 
+// ข้อมูลตัวอย่างมีคะแนนรูบริกอยู่แล้ว เกณฑ์จึงล็อกตั้งแต่แรก ปลดเพื่อให้ครูลองแก้และเห็นการล็อก
+function unlockTestRubric() {
+  if (!openDb().getName().includes('(ทดลอง)')) throw userError('ใช้ได้เฉพาะระบบทดลอง');
+  lockRubric(currentRubric()[0].version, false);
+  return {};
+}
+
 function samplePicture([title, ...lines]) {
   const text = (value, y, size, color) => '<text x="320" y="' + y + '" font-size="' + size + '" fill="' + color + '" text-anchor="middle" font-family="sans-serif" font-weight="bold">' + value + '</text>';
   return '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="360" fill="#CFEAFB"/><rect y="310" width="640" height="50" fill="#8B5A2B"/>'

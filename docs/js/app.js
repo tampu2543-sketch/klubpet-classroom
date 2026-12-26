@@ -9,13 +9,14 @@ const MENUS = {
     ['tests', 'แบบทดสอบ', testsPage],
   ],
   teacher: [
-    ['teacher', 'ภาพรวมห้อง', soon],
+    ['teacher', 'ภาพรวมห้อง', overviewPage],
     ['grid', 'กรอกคะแนน', gridPage],
     ['grade', 'ตรวจชิ้นงาน', gradePage],
     ['student', 'รายคน', usagePage],
     ['export', 'ส่งออกข้อมูล', soon],
     ['manage', 'จัดการเรื่องเรียน', managePage],
     ['quizzes', 'แบบทดสอบ', testManagePage],
+    ['rubric', 'เกณฑ์รูบริก', () => rubricPage()],
     ['students', 'นักเรียนและห้อง', studentsPage],
   ],
 };

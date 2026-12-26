@@ -79,7 +79,7 @@ export function system({ name = 'ห้องเรียนออนไลน�
       newBlob: (bytes, type) => ({ getBytes: () => bytes, getContentType: () => type }),
     },
   });
-  for (const file of ['schema', 'sample', 'db', 'auth', 'roster', 'video', 'lessons', 'content', 'mission', 'score', 'test', 'usage', 'Code']) {
+  for (const file of ['schema', 'sample', 'db', 'auth', 'roster', 'video', 'lessons', 'content', 'mission', 'score', 'test', 'overview', 'usage', 'Code']) {
     const code = readFileSync(new URL(`../apps-script/${file}.gs`, import.meta.url), 'utf8');
     vm.runInContext(code.replace(/GOOGLE_CLIENT_ID = '.*?'/, `GOOGLE_CLIENT_ID = '${CLIENT_ID}'`), context);
   }

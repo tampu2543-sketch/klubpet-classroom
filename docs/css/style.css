@@ -162,6 +162,12 @@ summary { cursor: pointer; font-weight: 600; min-height: 44px; align-content: ce
 .dimensions .choices button { padding: 6px 2px; font-size: 14px; }
 .result { font-size: 18px; font-weight: 700; color: var(--pink-dark); }
 
+/* ภาพรวมห้อง */
+.cells { display: flex; gap: 4px; }
+.cells span { width: 24px; height: 24px; border-radius: 7px; border: 1.5px solid #B9A98A; display: grid; place-items: center; font-size: 13px; font-weight: 600; background: #fff; }
+.cells .p-ok { background: #2E8546; border-color: #1E6B37; color: #fff; }
+.cells .p-learning { background: var(--blue); border-color: var(--blue-dark); color: #fff; }
+
 /* หน้าล็อกอิน */
 .login-wrap { padding: 24px 16px; display: grid; place-items: center; flex: 1; }
 .login-card {

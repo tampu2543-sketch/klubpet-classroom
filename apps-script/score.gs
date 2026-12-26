@@ -15,6 +15,33 @@ function currentRubric() {
   return rows.filter((r) => r.version === version).sort((a, b) => a.dimension - b.dimension);
 }
 
+function rubricText() {
+  const rows = currentRubric();
+  return { version: rows[0].version, locked: rows[0].locked === true, dimensions: rows.map((r) => ({ title: r.title, levels: [r.level_1, r.level_2, r.level_3, r.level_4] })) };
+}
+
+// แก้แล้วเป็นฉบับใหม่ ฉบับเดิมยังอยู่ในชีต ให้คะแนนชิ้นแรกแล้วแก้ไม่ได้
+function saveRubric(req) {
+  const old = rubricText();
+  if (old.locked) throw userError('ให้คะแนนด้วยเกณฑ์นี้แล้ว แก้ไม่ได้');
+  if (req.version !== old.version) throw userError('เกณฑ์ถูกแก้จากหน้าอื่นแล้ว เปิดหน้านี้ใหม่');
+  const list = Array.isArray(req.dimensions) ? req.dimensions : [];
+  if (list.length !== 4 || list.some((d) => !Array.isArray(d.levels) || d.levels.length !== 4)) throw userError('ต้องมี 4 ด้าน ด้านละ 4 ระดับ');
+  const dimensions = list.map((d, i) => ({ title: cleanText(d.title, 'ชื่อด้านที่ ' + (i + 1)), levels: d.levels.map((text, n) => longText(text, 'คำอธิบายด้านที่ ' + (i + 1) + ' ระดับ ' + (n + 1), 500)) }));
+  if (JSON.stringify(dimensions) === JSON.stringify(old.dimensions)) return { version: old.version };
+  const version = old.version + 1;
+  appendRows('Rubrics', dimensions.map(({ title, levels }, i) => ({
+    version, dimension: i + 1, title, level_4: levels[3], level_3: levels[2], level_2: levels[1], level_1: levels[0], locked: false,
+  })));
+  return { version };
+}
+
+function lockRubric(version, isLocked) {
+  const rows = readTable('Rubrics');
+  rows.filter((r) => r.version === version).forEach((r) => { r.locked = isLocked; });
+  writeTable('Rubrics', rows);
+}
+
 // ฉบับของชิ้นงานหลักที่แต่ละคนส่ง เรียงจากเก่าไปใหม่
 function mainSubmissions(topic) {
   const ids = new Set(readTable('Missions').filter((m) => m.topic_id === topic.topic_id && isMainWork(topic, m)).map((m) => m.mission_id));
@@ -39,7 +66,8 @@ function scores(req) {
   return {
     topics: topics.map((t) => ({ topicId: t.topic_id, kind: t.kind, sort: t.sort, title: t.title })),
     fullScore: topic.full_score,
-    rubric: isTask ? currentRubric().map((r) => ({ title: r.title, levels: [r.level_1, r.level_2, r.level_3, r.level_4] })) : [],
+    rubric: isTask ? rubricText().dimensions : [],
+    rubricVersion: isTask ? currentRubric()[0].version : '',
     students: readTable('Enrollments').filter((e) => e.class_id === req.classId).map((e) => {
       const id = String(e.student_id);
       const row = saved.get(id);
@@ -74,6 +102,7 @@ function saveScores(req) {
 
   const name = isTask ? 'RubricScores' : 'TopicScores';
   const rubric = isTask ? currentRubric() : [];
+  if (isTask && req.rubricVersion !== rubric[0].version) throw userError('เกณฑ์รูบริกถูกแก้หลังเปิดหน้านี้ เปิดหน้านี้ใหม่แล้วให้คะแนนอีกครั้ง');
   const changes = list.map((row) => ({ row, values: isTask ? rubricValues(row, sent, rubric) : numberValues(row, topic, sent) }));
 
   const saved = readTable(name);
@@ -104,11 +133,7 @@ function saveScores(req) {
     stars[row.studentId] = mine.work_stars;
   }
 
-  if (isTask && rubric[0].locked !== true) {
-    const rows = readTable('Rubrics');
-    rows.filter((r) => r.version === rubric[0].version).forEach((r) => { r.locked = true; });
-    writeTable('Rubrics', rows);
-  }
+  if (isTask && rubric[0].locked !== true) lockRubric(rubric[0].version, true);
   writeTable(name, saved);
   if (topic.kind !== 'pretest_work') writeTable('Progress', progress);
   if (log.length) appendRows('ScoreLog', log);

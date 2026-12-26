@@ -11,7 +11,7 @@ const starsOf = (room, id, topicId) => room.table('Progress').find((p) => p.stud
 let count = 0;
 // เหมือนหน้าเว็บ: ส่งรหัสฉบับที่เห็นไปด้วย
 const seen = (room, topicId, studentId) => room.asTeacher('scores', { classId: 'C1', topicId }).data.students.find((s) => s.studentId === studentId)?.versions.at(-1)?.submissionId || '';
-const grade = (room, topicId, ...rows) => room.asTeacher('saveScores', { requestId: `grade-${++count}-xx`, topicId, rows: rows.map((r) => ({ submissionId: seen(room, topicId, r.studentId), ...r })) });
+const grade = (room, topicId, ...rows) => room.asTeacher('saveScores', { requestId: `grade-${++count}-xx`, topicId, rubricVersion: 1, rows: rows.map((r) => ({ submissionId: seen(room, topicId, r.studentId), ...r })) });
 
 function withMissions() {
   const room = withVideo();

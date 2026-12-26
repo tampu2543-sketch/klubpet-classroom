@@ -156,7 +156,7 @@ function choiceButtons(labels, selected, pick) {
   return box;
 }
 
-const gradePage = () => scorePage('grade', (box, { topics, fullScore, rubric }, students, wantedId) => {
+const gradePage = () => scorePage('grade', (box, { topics, fullScore, rubric, rubricVersion }, students, wantedId) => {
   const topicId = lastTopic.grade;
   const topic = topics.find((t) => t.topicId === topicId);
   const pretest = topic.kind === 'pretest_work';
@@ -234,7 +234,7 @@ const gradePage = () => scorePage('grade', (box, { topics, fullScore, rubric }, 
 
     save.onclick = () => busy(save, message, 'กำลังบันทึก...', async () => {
       const row = { studentId: s.studentId, submissionId: shownId, helpLevel: draft.helpLevel, note: memo.value.trim(), ...(rubric.length ? { levels: draft.levels } : { score: draft.score }), ...(pretest ? {} : { bonus: draft.bonus }) };
-      const { stars, versions } = await saveApi('saveScores', { topicId, rows: [row] });
+      const { stars, versions } = await saveApi('saveScores', { topicId, rubricVersion, rows: [row] });
       Object.assign(s, { ...row, stars: stars[s.studentId] ?? '', gradedId: shownId, versions: versions[s.studentId] });
       const newer = isWaiting(s) ? ' นักเรียนส่งฉบับใหม่เข้ามาระหว่างตรวจ คะแนนนี้เป็นของฉบับที่ครูเห็น' : '';
       if (s !== current) { showList(); return; } // ครูเปลี่ยนไปดูคนอื่นระหว่างบันทึก

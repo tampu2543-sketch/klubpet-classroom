@@ -159,7 +159,7 @@ function lessonPage(topicId) {
       if (page.isConnected) showStep(next);
     }) : showStep(next)) }, text);
     return el('section', { className: 'panel stack summary' }, lesson.summary ? el('p', { className: 'summary-text' }, lesson.summary) : '',
-      lesson.imageId ? topicImage(lesson) : '', go, message);
+      ...lesson.imageIds.map((id) => topicImage(topicId, id, lesson.imageSize)), go, message);
   }
 
   function videoStep(clip = lesson.videos.find((v) => v.open && !v.progress.done) || lesson.videos[0]) {
@@ -199,7 +199,7 @@ function lessonPage(topicId) {
 }
 
 // ภาพอยู่ในไดรฟ์ที่ไม่แชร์ จึงขอผ่านหลังบ้านครั้งเดียวแล้วจำไว้ในเครื่อง
-function topicImage({ topicId, imageId, imageSize }) {
+function topicImage(topicId, imageId, imageSize) {
   const img = el('img', { alt: 'อินโฟกราฟิกของเรื่องนี้', hidden: true });
   const note = el('p', { className: 'muted' }, 'กำลังเปิดภาพ...');
   img.style.width = imageSize + 'px';
@@ -217,7 +217,7 @@ async function loadImage(topicId, imageId) {
   const key = '/topic-image/' + imageId;
   const saved = await cache.match(key);
   if (saved) return saved.blob();
-  const { data } = await callApi('image', { topicId });
+  const { data } = await callApi('image', { topicId, imageId });
   const blob = await (await fetch(data)).blob();
   await cache.put(key, new Response(blob));
   return blob;

@@ -49,11 +49,9 @@ function topicEditor(topic, show) {
   hasVideo.value = topic.hasVideo ? 'yes' : 'no';
   const clips = clipEditor(topic.videos, () => changed());
   const missions = missionEditor(topic, () => changed());
-  const file = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp' });
-  const picture = el('div', {}, topic.imageId ? topicImage(topic) : el('p', { className: 'muted' }, 'ยังไม่มีภาพ'));
+  const pictures = imageEditor(topic, size, () => changed());
   const message = el('p', { className: 'message', role: 'status' });
   const save = el('button', { className: 'btn btn-pink' }, 'บันทึก');
-  let image = '';
   let confirmed = false;
 
   function changed() {
@@ -64,31 +62,12 @@ function topicEditor(topic, show) {
   }
   clips.box.hidden = !topic.hasVideo;
 
-  file.addEventListener('change', async () => {
-    if (!file.files[0]) return;
-    try {
-      image = await shrinkImage(file.files[0]);
-      const img = el('img', { src: image, alt: 'ภาพใหม่' });
-      picture.replaceChildren(el('div', { className: 'figure' }, img));
-      resize();
-    } catch {
-      image = '';
-      message.textContent = 'เปิดไฟล์รูปนี้ไม่ได้';
-    }
-  });
-
-  function resize() {
-    const img = picture.querySelector('img');
-    if (img) img.style.width = size.value + 'px';
-  }
-  size.addEventListener('change', resize);
-
   function submit(event) {
     event.preventDefault();
     busy(save, message, 'กำลังบันทึก...', async () => {
       const reply = await saveApi('saveTopic', {
         topicId: topic.topicId, title: title.value, summary: summary.value, imageSize: Number(size.value), fullScore: Number(fullScore.value),
-        hasVideo: hasVideo.value === 'yes', videos: clips.list, missions: missions.read(), image, confirmed,
+        hasVideo: hasVideo.value === 'yes', videos: clips.list, missions: missions.read(), images: await pictures.read(), confirmed,
       });
       if (reply.learners) {
         confirmed = true;
@@ -104,10 +83,67 @@ function topicEditor(topic, show) {
     el('label', {}, 'ชื่อเรื่อง', title),
     task ? '' : el('label', {}, 'คะแนนเต็มของตอนนี้', fullScore),
     task ? '' : el('label', {}, 'สรุปสั้น ๆ', summary),
-    el('div', { className: 'row' }, el('label', {}, task ? 'อินโฟกราฟิกโจทย์' : 'อินโฟกราฟิก', file), el('label', {}, 'ขนาดภาพ', size)), picture,
+    pictures.box,
     el('label', {}, 'วิดีโอของเรื่องนี้', hasVideo), clips.box, missions.box,
     topic.published ? '' : el('p', { className: 'rule' }, `ฉบับร่าง นักเรียนยังไม่เห็น เมื่อบันทึก${task ? 'ภาพโจทย์' : 'สรุปหรือภาพ'}และวิดีโอครบแล้ว จะเผยแพร่ให้เอง`),
     message, el('div', { className: 'row' }, save, linkButton('#lesson/' + topic.topicId, 'ดูหน้าที่นักเรียนเห็น', '')));
+}
+
+// แถวของรายการที่เลื่อนลำดับและลบได้ ใช้กับคลิปและภาพ
+function orderedRows(list, name, show, changed) {
+  const act = (text, label, work, disabled) => {
+    const button = el('button', { className: 'btn', type: 'button', disabled, onclick: () => { work(); changed(); } }, text);
+    button.setAttribute('aria-label', label);
+    return button;
+  };
+  const swap = (i, j) => { [list[i], list[j]] = [list[j], list[i]]; };
+  return list.map((item, i) => el('div', { className: 'row' }, el('b', {}, String(i + 1)), ...show(item),
+    act('↑', `เลื่อน${name} ${i + 1} ขึ้น`, () => swap(i, i - 1), i === 0), act('↓', `เลื่อน${name} ${i + 1} ลง`, () => swap(i, i + 1), i === list.length - 1),
+    act('ลบ', `ลบ${name} ${i + 1}`, () => list.splice(i, 1))));
+}
+
+const MAX_IMAGES = 10;
+
+// ภาพของเรื่อง: value คือรหัสภาพเดิม หรือข้อมูลของภาพใหม่ที่ยังไม่ได้ส่ง
+function imageEditor(topic, size, changed) {
+  const list = topic.imageIds.map((id) => ({ value: id, box: topicImage(topic.topicId, id, topic.imageSize) }));
+  const rows = el('div', { className: 'stack' });
+  const message = el('p', { className: 'message', role: 'status' });
+  const file = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', multiple: true });
+  let loading = Promise.resolve(); // กดบันทึกระหว่างย่อภาพ ให้รอภาพครบก่อน
+
+  function draw() {
+    rows.replaceChildren(...(list.length ? orderedRows(list, 'ภาพ', ({ box }) => [box], redraw) : [el('p', { className: 'muted' }, 'ยังไม่มีภาพ')]));
+    rows.querySelectorAll('img').forEach((img) => { img.style.width = size.value + 'px'; });
+  }
+  size.addEventListener('change', draw);
+  const redraw = () => { draw(); changed(); };
+
+  async function add(files) {
+    message.textContent = 'กำลังเตรียมภาพ...';
+    const problems = [];
+    for (const picked of files) {
+      if (list.length === MAX_IMAGES) { problems.push(`ใส่ได้ไม่เกิน ${MAX_IMAGES} ภาพ`); break; }
+      try {
+        const value = await shrinkImage(picked);
+        list.push({ value, box: el('div', { className: 'figure' }, el('img', { src: value, alt: 'ภาพใหม่' })) });
+      } catch {
+        problems.push(`เปิดไฟล์ ${picked.name} ไม่ได้`);
+      }
+    }
+    message.textContent = problems.join(' · ');
+    redraw();
+  }
+  file.addEventListener('change', () => {
+    const files = [...file.files];
+    file.value = ''; // เลือกไฟล์เดิมซ้ำได้
+    loading = loading.then(() => add(files));
+  });
+  draw();
+  return {
+    read: async () => { await loading; return list.map((item) => item.value); },
+    box: el('div', { className: 'stack' }, el('div', { className: 'row' }, el('label', {}, `เพิ่มอินโฟกราฟิก${isTask(topic) ? 'โจทย์' : ''} (เลือกพร้อมกันได้หลายภาพ)`, file), el('label', {}, 'ขนาดภาพ', size)), message, rows),
+  };
 }
 
 // รายการคลิป เพิ่ม ลบ และเลื่อนลำดับ ความยาวอ่านจากยูทูบ
@@ -128,16 +164,8 @@ function clipEditor(videos, changed) {
   }) }, 'เพิ่มวิดีโอ');
 
   function draw() {
-    const act = (text, label, work, disabled) => {
-      const button = el('button', { className: 'btn', type: 'button', disabled, onclick: () => { work(); draw(); changed(); } }, text);
-      button.setAttribute('aria-label', label);
-      return button;
-    };
-    const swap = (i, j) => { [list[i], list[j]] = [list[j], list[i]]; };
-    rows.replaceChildren(...list.map((v, i) => el('div', { className: 'row' }, el('b', {}, String(i + 1)),
-      el('a', { href: 'https://youtu.be/' + v.youtubeId, target: '_blank', rel: 'noopener' }, 'youtu.be/' + v.youtubeId), clock(v.durationSec),
-      act('↑', `เลื่อนคลิป ${i + 1} ขึ้น`, () => swap(i, i - 1), i === 0), act('↓', `เลื่อนคลิป ${i + 1} ลง`, () => swap(i, i + 1), i === list.length - 1),
-      act('ลบ', `ลบคลิป ${i + 1}`, () => list.splice(i, 1)))));
+    rows.replaceChildren(...orderedRows(list, 'คลิป', (v) => [
+      el('a', { href: 'https://youtu.be/' + v.youtubeId, target: '_blank', rel: 'noopener' }, 'youtu.be/' + v.youtubeId), clock(v.durationSec)], () => { draw(); changed(); }));
   }
   draw();
   return { list, box: el('div', { className: 'stack' }, rows, el('div', { className: 'row' }, el('label', {}, 'ลิงก์ยูทูบ', link), add), screen, message) };

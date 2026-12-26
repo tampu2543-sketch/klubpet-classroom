@@ -117,6 +117,7 @@ button.pill[disabled] { cursor: default; }
 .summary { justify-items: center; }
 .summary-text { font-size: 18px; white-space: pre-line; max-width: 640px; }
 .figure { text-align: center; }
+.row > .figure { order: 1; flex: 1 0 100%; }
 .figure img { max-width: 100%; height: auto; border-radius: 12px; }
 
 @media (max-width: 480px) {

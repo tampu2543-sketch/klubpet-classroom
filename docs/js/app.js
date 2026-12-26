@@ -105,7 +105,17 @@ function classPicker(title) {
     el('div', {}, roster.classes.length ? select : 'ยังไม่มีห้อง'));
 }
 
+// มือถือจำหน้าเก่าไว้ได้ 10 นาที จึงถามรุ่นล่าสุดทุกครั้งที่เปิด ถ้าไม่ตรงให้โหลดใหม่ (รุ่นละครั้ง กันโหลดวน)
+async function updatePage() {
+  const page = await fetch(location.href, { cache: 'reload' }).then((res) => (res.ok ? res.text() : ''), () => '');
+  const latest = page.match(/data-version="(\w+)"/)?.[1];
+  if (!latest || latest === document.documentElement.dataset.version || latest === sessionStorage.getItem('updated_to')) return;
+  sessionStorage.setItem('updated_to', latest);
+  location.reload();
+}
+
 async function start() {
+  updatePage();
   $('env').hidden = ENV !== 'test';
   $('logout').addEventListener('click', logout);
   window.addEventListener('hashchange', render);

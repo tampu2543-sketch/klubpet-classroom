@@ -27,6 +27,7 @@
 - `docs/` หน้าเว็บบน GitHub Pages (HTML, CSS, JavaScript ธรรมดา ไม่มีขั้นตอน build)
 - `apps-script/` API หลังบ้าน (Google Apps Script)
 - `tests/` ทดสอบหลังบ้านในเครื่อง รันด้วย `node --test tests/*.test.mjs`
+- แก้ไฟล์ใน `docs/` แล้วรัน `node tests/version.mjs` ก่อน commit เพื่อเปลี่ยนรหัสรุ่น เครื่องนักเรียนจะได้โหลดไฟล์ใหม่ทันที
 
 ## ระบบทดลองกับระบบจริง
 

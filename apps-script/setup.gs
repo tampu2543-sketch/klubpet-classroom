@@ -1,9 +1,10 @@
-// ครูกดรัน setup ครั้งเดียวต่อระบบ เพื่ออนุญาตสิทธิ์และสร้างชีตฐานข้อมูล
+// ครูกดรัน setup เพื่ออนุญาตสิทธิ์ สร้างชีตฐานข้อมูล และเพิ่มแท็บที่ยังไม่มี รันซ้ำได้
 
 function setup() {
   const props = PropertiesService.getScriptProperties();
   if (props.getProperty('SHEET_ID')) {
-    console.log('ตั้งค่าไว้แล้ว: ' + openDb().getUrl());
+    createTables(openDb());
+    console.log('โครงสร้างชีตครบแล้ว: ' + openDb().getUrl());
     return;
   }
   const name = DriveApp.getFileById(ScriptApp.getScriptId()).getName();
@@ -18,6 +19,7 @@ function setup() {
   ]);
   db.insertSheet('LoadTest').appendRow(['request_id', 'created_at']);
 
+  createTables(db);
   props.setProperty('SHEET_ID', db.getId());
   console.log('สร้างชีตแล้ว: ' + db.getUrl());
 }

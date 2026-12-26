@@ -1,0 +1,83 @@
+// ข้อมูลตัวอย่างสำหรับระบบทดลองเท่านั้น ทุกคนและทุกคะแนนเป็นเรื่องสมมติ
+
+// ครูกดรันครั้งเดียวในระบบทดลอง: สร้างแท็บที่ยังไม่มี แล้วใส่ข้อมูลตัวอย่าง
+function setupTest() {
+  const db = openDb();
+  if (!db.getName().includes('(ทดลอง)')) throw new Error('ใช้ได้เฉพาะระบบทดลอง');
+  createTables(db);
+  if (db.getSheetByName('Students').getLastRow() > 1) {
+    console.log('มีข้อมูลนักเรียนอยู่แล้ว จึงไม่ใส่ข้อมูลตัวอย่างซ้ำ');
+    return;
+  }
+  const { Students, ...others } = SAMPLE_ROWS;
+  for (const [name, rows] of Object.entries(others)) addRows(db.getSheetByName(name), rows);
+  db.getSheetByName('Rubrics').getRange('H2:H5').setValue(true); // มีคะแนนรูบริกแล้ว เกณฑ์ต้องล็อก
+  addRows(db.getSheetByName('Students'), Students); // ใส่ท้ายสุด ใช้บอกว่าใส่ครบแล้ว
+  console.log('สร้างแท็บและใส่ข้อมูลตัวอย่างแล้ว ' + Object.keys(TABLES).length + ' แท็บ');
+}
+
+const sampleTime = (time) => '2026-01-05T' + time + ':00+07:00';
+
+const SAMPLE_ROWS = {
+  Classes: [['C1', 'ป.4/ตัวอย่าง', 'วิทยาการคำนวณ', true]],
+  Enrollments: [['C1', '0001'], ['C1', '0002'], ['C1', '0003'], ['C1', '0004'], ['C1', '0005']],
+  Students: [
+    ['0001', 'S01', 'ตัวอย่าง หนึ่ง', 'หนึ่ง', 'sample1@example.com', '', '', true, true],
+    ['0002', 'S02', 'ตัวอย่าง สอง', 'สอง', 'sample2@example.com', '', '', true, true],
+    ['0003', 'S03', 'ตัวอย่าง สาม', 'สาม', 'sample3@example.com', '', '', true, true],
+    ['0004', 'S04', 'ตัวอย่าง สี่', 'สี่', 'sample4@example.com', '', '', true, true],
+    ['0005', 'S05', 'ตัวอย่าง ห้า', 'ห้า', 'sample5@example.com', '', '', false, true],
+  ],
+  Videos: [['V1', 'T1', 1, 'M7lc1UVf-VE', '', true]],
+  Missions: [
+    ['M0', 'T0', 1, 'sb3', 'ส่งชิ้นงานก่อนเรียน (ตัวอย่าง)', true, false, true],
+    ['M1', 'T1', 1, 'choice', 'ตอบคำถามท้ายเรื่อง (ตัวอย่าง)', true, false, true],
+    ['M2', 'T2', 1, 'sb3', 'ส่งชิ้นงานฝึกปฏิบัติ (ตัวอย่าง)', true, true, true],
+    ['M7', 'T7', 1, 'sb3', 'ส่งโครงงาน (ตัวอย่าง)', true, false, true],
+  ],
+  Tests: [['X1', 'U1', 'แบบทดสอบตัวอย่าง', false]],
+  Questions: [
+    ['Q1', 'M1', 1, 'choice', 'ข้อนี้เป็นตัวอย่าง ให้เลือก ก', '["ก","ข","ค"]', '0', true],
+    ['Q2', 'X1', 1, 'short', 'ข้อนี้เป็นตัวอย่าง ให้พิมพ์ 1/2', '', '["1/2"]', true],
+  ],
+  ContentLog: [[sampleTime('08:00'), 'T1', 'has_video', 'false', 'true']],
+  Progress: [
+    ['0001', 'T0', sampleTime('09:00'), sampleTime('09:00'), 1, sampleTime('09:01'), '', sampleTime('09:20'), '', '', '', '', ''],
+    ['0001', 'T1', sampleTime('09:21'), sampleTime('09:21'), 1, '', sampleTime('09:30'), sampleTime('09:35'), '', '', 10, 8, 1],
+    ['0001', 'T2', sampleTime('09:36'), sampleTime('09:36'), 1, '', '', sampleTime('09:50'), '', '', '', 8, ''],
+    ['0002', 'T1', sampleTime('09:21'), sampleTime('09:40'), 2, '', '', '', '', '', '', 5, ''],
+    ['0003', 'T2', '', '', 0, '', '', '', sampleTime('10:00'), 'ขาดเรียน (ตัวอย่าง)', '', '', ''],
+  ],
+  VideoProgress: [['0001', 'V1', 120, 120, 1, 125, 1, sampleTime('09:22'), sampleTime('09:30'), sampleTime('09:30')]],
+  VideoEvents: [
+    ['sample-event-1', '0001', 'V1', sampleTime('09:22'), 'play', 0, 0, 1],
+    ['sample-event-2', '0001', 'V1', sampleTime('09:25'), 'skip', 40, 90, 1],
+    ['sample-event-3', '0001', 'V1', sampleTime('09:30'), 'end', 120, 120, 1],
+  ],
+  AccessLog: [['sample-access-1', '0001', sampleTime('09:00'), 'tablet', true]],
+  Submissions: [
+    ['sample-send-0', '0001', 'M0', 1, sampleTime('09:20'), '', '', 'sample0.sb3', 1000],
+    ['sample-send-1', '0001', 'M1', 1, sampleTime('09:35'), '', '', '', ''],
+    ['sample-send-2', '0001', 'M2', 1, sampleTime('09:45'), '', '', 'sample1.sb3', 1000],
+    ['sample-send-3', '0001', 'M2', 2, sampleTime('09:50'), '', '', 'sample2.sb3', 1200],
+  ],
+  TestAttempts: [['sample-test-1', '0001', 'X1', 1, sampleTime('10:00'), sampleTime('10:02'), 120, 1, 1]],
+  Answers: [
+    ['sample-send-1', '0001', 'Q1', '0', true, ''],
+    ['sample-test-1', '0001', 'Q2', '1/2', true, ''],
+  ],
+  // ตอน 1: คนที่ 1 ได้ 8, คนที่ 2 ได้ 0, คนที่ 3 ไม่ส่ง, คนที่ 4 ครูจดบันทึกแล้วแต่ยังไม่ได้กรอกคะแนน, คนที่ 5 ยังไม่มีแถว
+  TopicScores: [
+    ['0001', 'T1', 8, 10, '', 0, '', '', sampleTime('11:00')],
+    ['0002', 'T1', 0, 10, '', 3, '', '', sampleTime('11:00')],
+    ['0003', 'T1', '', 10, 'not_submitted', '', '', '', sampleTime('11:00')],
+    ['0004', 'T1', '', 10, '', '', 'รอตรวจ (ตัวอย่าง)', '', sampleTime('11:00')],
+    ['0001', 'T2', 12, 15, '', 1, '', 'sample-send-3', sampleTime('11:05')],
+  ],
+  RubricScores: [['0001', 'T0', 2, 2, 1, 2, 1, 2, 'บันทึกตัวอย่าง', 'sample-send-0', sampleTime('11:10')]],
+  ScoreLog: [
+    [sampleTime('10:55'), '0001', 'T1', 'score', '', '7'],
+    [sampleTime('11:00'), '0001', 'T1', 'score', '7', '8'],
+    [sampleTime('11:00'), '0003', 'T1', 'status', '', 'not_submitted'],
+  ],
+};

@@ -145,5 +145,6 @@ function startLoadTest() {
       student_id: id, research_code: id, name: 'สมมติ ' + id.slice(4), nickname: '', email: id + '@example.com', password_hash: '', password_salt: '', in_sample: false, active: true,
     })));
   }
+  clearCached('Enrollments');
   return { classId: 'LOAD', topicId: topic.topic_id, missionId: mission.mission_id, tokens: ids.map((id) => startSession({ role: 'student', email: id + '@example.com', studentId: id }).token) };
 }

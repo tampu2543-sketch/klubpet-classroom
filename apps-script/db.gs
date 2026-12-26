@@ -91,6 +91,7 @@ function once(requestId, write) {
     const done = cache.get('done_' + requestId);
     if (done) return JSON.parse(done);
     const result = write();
+    SpreadsheetApp.flush(); // เขียนชีตสำเร็จก่อน จึงจำว่าทำแล้ว
     cache.put('done_' + requestId, JSON.stringify(result), 600);
     return result;
   });

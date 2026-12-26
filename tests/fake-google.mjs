@@ -45,6 +45,7 @@ export function system({ name = 'ห้องเรียนออนไลน�
   const props = new Map([['SHEET_ID', 'sheet']]);
   const files = [];
   const lock = { held: false };
+  const hooks = {}; // ให้ชุดทดสอบแทรกเหตุการณ์ก่อนได้ล็อก หรือให้เขียนชีตล้มเหลว
   const google = { claims, status };
   const db = {
     getName: () => name,
@@ -54,7 +55,8 @@ export function system({ name = 'ห้องเรียนออนไลน�
   };
   const context = vm.createContext({
     console: { error(e) { system.lastError = e; }, log() {} },
-    CacheService: { getScriptCache: () => ({ get: (k) => cache.get(k) ?? null, put: (k, v) => cache.set(k, String(v)), remove: (k) => cache.delete(k) }) },
+    CacheService: { getScriptCache: () => ({ get: (k) => cache.get(k) ?? null, put: (k, v) => cache.set(k, String(v)), remove: (k) => cache.delete(k),
+      getAll: (keys) => Object.fromEntries(keys.filter((k) => cache.has(k)).map((k) => [k, cache.get(k)])), putAll: (all) => Object.entries(all).forEach(([k, v]) => cache.set(k, v)), removeAll: (keys) => keys.forEach((k) => cache.delete(k)) }) },
     ContentService: { MimeType: {}, createTextOutput: (text) => ({ setMimeType: () => text }) },
     DriveApp: {
       getFolderById: () => ({
@@ -63,9 +65,9 @@ export function system({ name = 'ห้องเรียนออนไลน�
       }),
       getFileById: (id) => ({ getBlob: () => files[id] }),
     },
-    LockService: { getScriptLock: () => ({ waitLock() { if (lock.held) throw new Error('ล็อกซ้อนล็อก'); lock.held = true; }, releaseLock() { lock.held = false; } }) },
+    LockService: { getScriptLock: () => ({ tryLock() { if (lock.held) return false; hooks.beforeLock?.(); lock.held = true; return true; }, waitLock() { if (lock.held) throw new Error('ล็อกซ้อนล็อก'); lock.held = true; }, releaseLock() { lock.held = false; } }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props.get(k) ?? null, setProperty: (k, v) => props.set(k, v) }) },
-    SpreadsheetApp: { openById: () => db, flush() {} },
+    SpreadsheetApp: { openById: () => db, flush() { hooks.onFlush?.(); } },
     UrlFetchApp: { fetch: () => ({ getResponseCode: () => google.status, getContentText: () => JSON.stringify(google.claims) }) },
     Utilities: {
       Charset: { UTF_8: 'utf8' },
@@ -87,5 +89,5 @@ export function system({ name = 'ห้องเรียนออนไลน�
     return rows.map((r) => Object.fromEntries(header.map((h, i) => [h, r[i]])));
   };
   const call = (req) => JSON.parse(context.doPost({ postData: { contents: JSON.stringify(req) } }));
-  return { sheets, cache, files, google, run, table, call };
+  return { hooks, sheets, cache, files, google, run, table, call };
 }

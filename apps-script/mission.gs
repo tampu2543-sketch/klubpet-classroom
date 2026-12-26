@@ -68,15 +68,71 @@ function submit(req, user) {
   if (mission.type === 'short') work.text = longText(req.text, 'คำตอบ', 2000);
   if (FILE_KINDS[mission.type]) Object.assign(work, saveWorkFile(req, user, mission)); // อัปโหลดก่อนล็อก เพื่อนจะได้ไม่ต้องรอ
 
-  return once(req.requestId, () => {
-    const sent = submissionsOf(user.studentId);
-    const version = sent.filter((s) => s.mission_id === mission.mission_id).length + 1;
-    if (mission.type === 'choice' && version > 1) throw userError('ส่งคำตอบแล้ว แก้ไม่ได้');
-    if (answers.length && !hasId('Answers', req.requestId)) appendRows('Answers', answers);
-    appendRows('Submissions', [{ submission_id: req.requestId, student_id: user.studentId, mission_id: mission.mission_id, version, at: isoAt(Date.now()), ...work }]);
-    if (allRequiredSent(topic.topic_id, new Set([...sent.map((s) => s.mission_id), mission.mission_id]))) finishMissions(user.studentId, topic.topic_id);
-    return {};
+  return saveTogether({
+    topicId: topic.topic_id,
+    answers,
+    row: { submission_id: req.requestId, student_id: user.studentId, mission_id: mission.mission_id, version: 0, at: isoAt(Date.now()), ...work },
   });
+}
+
+// ทั้งห้องส่งพร้อมกัน: ทุกคนฝากงานไว้ในแคช คนที่ได้ล็อกเขียนให้ทุกคนที่รออยู่ในครั้งเดียว
+// ตอบว่าสำเร็จเมื่องานของตัวเองอยู่ในชีตแล้วเท่านั้น ถ้าของที่ฝากหาย เจ้าของจะเขียนเองเมื่อได้ล็อก
+function saveTogether(item) {
+  const cache = CacheService.getScriptCache();
+  const lock = LockService.getScriptLock();
+  const isSaved = () => cache.get('done_' + item.row.submission_id) !== null;
+  const giveUpAt = Date.now() + 30000;
+  cache.put('pending_' + item.row.student_id, JSON.stringify(item), 600);
+  while (!lock.tryLock(1000)) {
+    if (isSaved()) return {};
+    if (Date.now() > giveUpAt) throw new Error('รอคิวเขียนชีตนานเกินไป');
+  }
+  try {
+    if (isSaved()) return {};
+    const keys = [...new Set(readCached('Enrollments').map((e) => 'pending_' + e.student_id))];
+    const others = Object.values(cache.getAll(keys)).map((text) => JSON.parse(text)).filter((other) => other.row.submission_id !== item.row.submission_id);
+    const { saved, refused } = writeSubmissions([item, ...others]);
+    SpreadsheetApp.flush(); // ต้องอยู่ในชีตก่อนจึงบอกว่าสำเร็จ
+    cache.putAll(Object.fromEntries(saved.map((id) => ['done_' + id, '{}'])), 600);
+    cache.removeAll([item, ...others].map((i) => 'pending_' + i.row.student_id));
+    if (refused.includes(item.row.submission_id)) throw userError('ส่งคำตอบแล้ว แก้ไม่ได้');
+    return {};
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// ต้องเรียกภายในล็อก งานที่มีในชีตแล้วไม่เขียนซ้ำ
+function writeSubmissions(items) {
+  const rows = readTable('Submissions');
+  const known = new Set(rows.map((s) => s.submission_id));
+  const choiceIds = new Set(readCached('Missions').filter((m) => m.type === 'choice').map((m) => m.mission_id));
+  const refused = [];
+  const added = [];
+  const sentBy = (studentId) => rows.filter((s) => String(s.student_id) === studentId).map((s) => s.mission_id);
+  for (const item of items.filter((i) => !known.has(i.row.submission_id))) {
+    const { row } = item;
+    row.version = sentBy(row.student_id).filter((id) => id === row.mission_id).length + 1;
+    if (choiceIds.has(row.mission_id) && row.version > 1) {
+      refused.push(row.submission_id);
+      continue;
+    }
+    rows.push(row);
+    added.push(item);
+  }
+  if (added.length) {
+    const answers = added.filter((i) => i.answers.length && !hasId('Answers', i.row.submission_id)).flatMap((i) => i.answers);
+    if (answers.length) appendRows('Answers', answers);
+    appendRows('Submissions', added.map((i) => i.row));
+    const progress = readTable('Progress');
+    const now = isoAt(Date.now());
+    for (const { row, topicId } of added.filter((i) => allRequiredSent(i.topicId, new Set(sentBy(i.row.student_id))))) {
+      const mine = findOrAdd(progress, 'Progress', row.student_id, topicId);
+      mine.missions_done_at = mine.missions_done_at || now;
+    }
+    writeTable('Progress', progress);
+  }
+  return { saved: items.map((i) => i.row.submission_id).filter((id) => !refused.includes(id)), refused };
 }
 
 function finishMissions(studentId, topicId) {

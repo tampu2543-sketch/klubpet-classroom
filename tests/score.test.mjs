@@ -100,6 +100,45 @@ test('35 คนส่งพร้อมกัน: ไฟล์ขึ้นได
   assert.match(room.step(room.kids[0], 'startLoadTest').error, /ครูเท่านั้น/);
 });
 
+test('คนที่ได้ล็อกเขียนให้คนที่รออยู่ครบในครั้งเดียว ไม่ซ้ำ ไม่หาย และแต่ละคนได้ฉบับของตัวเอง', () => {
+  const room = withVideo();
+  const { missionId, tokens } = room.asTeacher('startLoadTest').data;
+  const submit = (i) => room.send(tokens[i], missionId, { ...SB3, requestId: `together-${i}` });
+  // คนที่ i ฝากงานแล้วกำลังรอล็อก ระหว่างนั้นคนถัดไปส่งเข้ามา คนสุดท้ายจึงได้ล็อกก่อนโดยมีทุกคนรออยู่
+  let next = 0;
+  let writes = 0;
+  room.hooks.onFlush = () => { writes++; };
+  room.hooks.beforeLock = () => { if (next < 34) assert.equal(submit(++next).ok, true); };
+  assert.equal(submit(0).ok, true);
+  room.hooks.beforeLock = null;
+  const rows = room.table('Submissions').filter((s) => s.student_id.startsWith('load'));
+  assert.deepEqual([rows.length, new Set(rows.map((s) => s.student_id)).size, new Set(rows.map((s) => s.file_id)).size, writes], [35, 35, 35, 1]);
+  assert.ok(rows.every((s) => s.version === 1 && s.submission_id === `together-${Number(s.student_id.slice(4)) - 1}`));
+  assert.equal(room.table('Progress').filter((p) => p.student_id.startsWith('load') && p.missions_done_at !== '').length, 35);
+  assert.equal([...room.cache.keys()].some((k) => k.startsWith('pending_')), false);
+});
+
+test('ของที่ฝากในแคชหาย หรือเขียนชีตล้มเหลว ไม่มีใครได้คำตอบว่าสำเร็จโดยไม่มีแถว', () => {
+  const room = withVideo();
+  const [kid, other] = room.kids;
+  const id = room.missionOf('T0');
+  const count = (requestId) => room.table('Submissions').filter((s) => s.submission_id === requestId).length;
+  room.hooks.beforeLock = () => {
+    room.hooks.beforeLock = () => room.cache.delete('pending_1001');
+    assert.equal(room.send(other, id, { ...SB3, requestId: 'lost-other' }).ok, true);
+  };
+  assert.equal(room.send(kid, id, { ...SB3, requestId: 'lost-mine' }).ok, true);
+  assert.deepEqual([count('lost-mine'), count('lost-other')], [1, 1]);
+  room.hooks.beforeLock = null;
+  room.hooks.onFlush = () => { throw new Error('ชีตขัดข้อง'); };
+  assert.deepEqual([room.send(kid, id, { ...SB3, requestId: 'broken-1' }).ok, room.cache.has('done_broken-1')], [false, false]);
+  assert.equal(room.step(kid, 'viewSummary', 'T0', { requestId: 'broken-2' }).ok, false);
+  assert.equal(room.cache.has('done_broken-2'), false);
+  room.hooks.onFlush = null;
+  assert.equal(room.send(kid, id, { ...SB3, requestId: 'broken-1' }).ok, true);
+  assert.equal(count('broken-1'), 1);
+});
+
 test('ส่งใหม่หลังครูตรวจ: คะแนนเดิมไม่หาย และครูเห็นว่ามีฉบับใหม่', () => {
   const room = withVideo();
   const [kid] = room.kids;

@@ -61,6 +61,7 @@ function importStudents(req) {
   }
   writeTable('Students', students);
   writeTable('Enrollments', enrollments);
+  clearCached('Enrollments');
   return { added, updated: rows.length - added.length };
 }
 

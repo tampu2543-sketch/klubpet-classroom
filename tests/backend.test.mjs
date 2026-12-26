@@ -284,6 +284,29 @@ test('ภาพส่งผ่านหลังบ้านให้เฉพ�
   assert.equal(step('no-token', 'image', 'T0').ok, false);
 });
 
+test('หลายภาพต่อเรื่อง: เพิ่ม เรียง ลบ และเปิดได้เฉพาะภาพของเรื่องนั้น', () => {
+  const { kids, step, save, asTeacher, lesson, files, table } = withVideo();
+  const NEW = PICTURE.replace('jpeg', 'png');
+  const [task] = step(kids[0], 'lesson', 'T0').data.imageIds;
+  save('T1', { images: [PICTURE, NEW] });
+  const [a, b] = lesson(kids[0]).imageIds;
+  assert.equal(step(kids[0], 'image', 'T1', { imageId: b }).data.data, NEW);
+  assert.equal(step(kids[0], 'image', 'T1').data.data, PICTURE); // หน้าเว็บรุ่นเดิม
+  assert.match(step(kids[0], 'image', 'T1', { imageId: task }).error, /ไม่พบภาพ/);
+  const count = files.length;
+  save('T1', { images: [b, a] });
+  assert.deepEqual([...lesson(kids[0]).imageIds], [b, a]);
+  assert.equal(files.length, count);
+  save('T1'); // ไม่ส่งภาพมา ภาพเดิมอยู่ครบ
+  save('T1', { images: [b] });
+  assert.deepEqual([...lesson(kids[0]).imageIds], [b]);
+  assert.match(step(kids[0], 'image', 'T1', { imageId: a }).error, /ไม่พบภาพ/);
+  const base = { topicId: 'T1', title: 'x', summary: 'x', imageSize: 480, fullScore: 10, hasVideo: false, videos: [], confirmed: true };
+  for (const images of [[task], ['x'], [null], Array(11).fill(PICTURE)]) assert.equal(asTeacher('saveTopic', { ...base, images }).ok, false);
+  assert.equal(table('Topics')[1].image_id, b);
+  assert.equal(save('T0', { images: [] }).published, false); // โจทย์ต้องมีภาพ
+});
+
 test('บทเรียนตัวอย่างใส่ได้เฉพาะระบบทดลอง และกดซ้ำไม่สร้างภาพเพิ่ม', () => {
   const { asTeacher, states, kids, files, table } = withVideo();
   assert.equal(asTeacher('fillSampleLessons').ok, true);

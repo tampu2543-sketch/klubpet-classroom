@@ -1,6 +1,10 @@
 // จัดการเรื่องเรียนของครู: ชื่อ สรุป ภาพ วิดีโอ และคะแนนเต็ม
 
+const MAX_IMAGES = 10;
 const TASK_KINDS = ['pretest_work', 'project']; // ชิ้นงานก่อนเรียนและโครงงาน ให้คะแนนด้วยรูบริก
+
+// ช่อง image_id เก็บรหัสภาพหลายภาพตามลำดับ คั่นด้วยช่องว่าง
+const imageIds = (topic) => topic.image_id.split(' ').filter(Boolean);
 
 function topicList() {
   return sortedTopics().map((t) => ({
@@ -9,7 +13,8 @@ function topicList() {
     sort: t.sort,
     title: t.title,
     summary: t.summary,
-    imageId: t.image_id,
+    imageIds: imageIds(t),
+    imageId: imageIds(t)[0] || '', // หน้าเว็บรุ่นเดิมใช้ภาพเดียว
     imageSize: t.image_size,
     hasVideo: t.has_video === true,
     fullScore: t.full_score,
@@ -35,6 +40,10 @@ function saveTopic(req) {
   const clips = checkClips(req.videos);
   const missions = checkMissions(req.missions, topic);
   const summary = String(req.summary || '').trim() && longText(req.summary, 'สรุป', 1000);
+  const oldImages = imageIds(topic);
+  const images = Array.isArray(req.images) ? req.images : req.image ? [req.image] : oldImages; // req.image มาจากหน้าเว็บรุ่นเดิม
+  if (images.length > MAX_IMAGES) throw userError('ใส่ภาพได้ไม่เกิน ' + MAX_IMAGES + ' ภาพ');
+  if (images.some((i) => !oldImages.includes(i) && !String(i).startsWith('data:'))) throw userError('ภาพเปลี่ยนไปแล้ว เปิดหน้านี้ใหม่');
   if (![320, 480, 640].includes(req.imageSize)) throw userError('ขนาดภาพไม่ถูกต้อง');
   if (!isTask && !(Number.isInteger(req.fullScore) && req.fullScore >= 1 && req.fullScore <= 100)) throw userError('คะแนนเต็มต้องเป็นเลข 1 ถึง 100');
 
@@ -64,7 +73,7 @@ function saveTopic(req) {
     if (learners) return { learners };
   }
 
-  if (req.image) next.image_id = saveImage(req.image, req.topicId);
+  next.image_id = images.map((i) => (i.startsWith('data:') ? saveImage(i, req.topicId) : i)).join(' ');
   const missing = [];
   if (isTask && !next.image_id) missing.push('ภาพโจทย์');
   if (!isTask && !next.image_id && !summary) missing.push('สรุปหรืออินโฟกราฟิก');
@@ -222,8 +231,10 @@ function saveImage(dataUrl, topicId) {
 }
 
 // ไฟล์ในไดรฟ์ไม่แชร์สาธารณะ จึงส่งภาพผ่านหลังบ้านหลังตรวจสิทธิ์
-function image(topicId, user) {
-  const { topic } = openTopic(topicId, user);
-  if (!topic.image_id) throw userError('เรื่องนี้ยังไม่มีภาพ');
-  return { data: fileData(topic.image_id) };
+function image(req, user) {
+  const { topic } = openTopic(req.topicId, user);
+  const ids = imageIds(topic);
+  const id = req.imageId || ids[0]; // หน้าเว็บรุ่นเดิมไม่ส่งรหัสภาพ
+  if (!id || !ids.includes(id)) throw userError('ไม่พบภาพนี้');
+  return { data: fileData(id) };
 }

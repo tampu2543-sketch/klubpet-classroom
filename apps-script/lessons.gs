@@ -96,7 +96,8 @@ function lesson(topicId, user) {
     sort: topic.sort,
     title: topic.title,
     summary: topic.summary,
-    imageId: topic.image_id,
+    imageIds: imageIds(topic),
+    imageId: imageIds(topic)[0] || '', // หน้าเว็บรุ่นเดิมใช้ภาพเดียว
     imageSize: topic.image_size,
     hasVideo: topic.has_video === true,
     opened: !!mine && mine.summary_first_at !== '',

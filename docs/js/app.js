@@ -1,91 +1,111 @@
-// หน้าทดสอบเฟส 0: ล็อกอินกูเกิล เรียกหลังบ้าน ตรวจโฟลเดอร์ และทดสอบโหลด
+// ล็อกอิน เมนู และการเปลี่ยนหน้า สิทธิ์จริงตรวจที่หลังบ้านทุกคำขอ หน้านี้แค่เลือกว่าจะแสดงอะไร
 
-const $ = (id) => document.getElementById(id);
-const FOLDER_NAMES = { files_folder: 'โฟลเดอร์ไฟล์งาน', backup_folder: 'โฟลเดอร์สำรอง' };
-const FOLDER_STATUS = {
-  ok: '✓ ใช้ได้ และไม่ได้แชร์สาธารณะ',
-  missing: 'ยังไม่ได้ใส่ลิงก์ในชีต Settings',
-  shared: '✗ โฟลเดอร์นี้แชร์ผ่านลิงก์อยู่ ต้องปิดการแชร์',
-  error: '✗ เปิดไม่ได้ ตรวจลิงก์อีกครั้ง',
+const soon = () => el('p', { className: 'panel' }, 'หน้านี้กำลังจัดทำ');
+
+const MENUS = {
+  student: [
+    ['home', 'หน้าแรก', () => el('section', { className: 'panel wood' }, el('h1', {}, 'สวัสดี ' + (user.nickname || user.name)))],
+    ['lessons', 'บทเรียน', soon],
+    ['tests', 'แบบทดสอบ', soon],
+  ],
+  teacher: [
+    ['teacher', 'ภาพรวมห้อง', soon],
+    ['grid', 'กรอกคะแนน', soon],
+    ['grade', 'ตรวจชิ้นงาน', soon],
+    ['student', 'รายคน', soon],
+    ['export', 'ส่งออกข้อมูล', soon],
+    ['manage', 'จัดการเรื่องเรียน', soon],
+    ['students', 'นักเรียนและห้อง', studentsPage],
+  ],
 };
-const LOAD_SIZE = 35;
 
-function showUser(user) {
-  $('login').hidden = !!user;
-  $('result').hidden = !user;
-  $('teacher').hidden = user?.role !== 'teacher';
-  if (user) $('who').textContent = `${user.email} เข้าระบบเป็น${user.role === 'teacher' ? 'ครู' : 'นักเรียน'}`;
+let user = null;
+let roster = { classes: [], students: [] }; // ใช้เฉพาะหน้าครู
+let classId = '';
+
+function showLogin(message = '') {
+  user = null;
+  roster = { classes: [], students: [] };
+  sessionStorage.removeItem(TOKEN_KEY);
+  $('page').replaceChildren();
+  $('app').hidden = true;
+  $('login').hidden = false;
+  $('login-message').textContent = message;
 }
 
-async function onGoogleLogin({ credential }) {
-  $('message').textContent = 'กำลังตรวจบัญชี...';
+async function login(action, data) {
+  $('login-message').textContent = 'กำลังตรวจบัญชี...';
   try {
-    const { token, user } = await callApi('loginGoogle', { idToken: credential });
-    sessionStorage.setItem('token_' + ENV, token);
-    $('message').textContent = '';
-    showUser(user);
+    const session = await callApi(action, data);
+    sessionStorage.setItem(TOKEN_KEY, session.token);
+    await openApp(session.user);
   } catch (err) {
-    $('message').textContent = err.message;
+    showLogin(err.message);
   }
 }
 
+async function openApp(profile) {
+  user = profile;
+  if (user.role === 'teacher') await loadRoster();
+  $('login').hidden = true;
+  $('app').hidden = false;
+  $('login-message').textContent = '';
+  $('user-name').textContent = user.role === 'teacher' ? 'คุณครู' : user.nickname || user.name;
+  $('user-role').textContent = user.role === 'teacher' ? 'ผู้สอน' : 'นักเรียน';
+  $('room-line').textContent = ['วิทยาการคำนวณ', ...(user.classes || [])].join(' · ');
+  render();
+}
+
+async function loadRoster() {
+  roster = await callApi('roster');
+  if (!roster.classes.some((c) => c.classId === classId)) classId = roster.classes[0]?.classId || '';
+}
+
 function logout() {
-  sessionStorage.removeItem('token_' + ENV);
+  callApi('logout').catch(() => {});
   google.accounts.id.disableAutoSelect();
-  showUser(null);
+  showLogin();
 }
 
-async function runFolderCheck() {
-  const folders = Object.values(await callApi('checkFolders')).filter((f) => f.key);
-  return folders.map((f) => `${FOLDER_NAMES[f.key]}: ${FOLDER_STATUS[f.status]}`).join('\n');
+function render() {
+  if (!user) return;
+  const menu = MENUS[user.role];
+  const current = menu.find(([id]) => '#' + id === location.hash) || menu[0];
+  $('menu').replaceChildren(...menu.map(([id, label], i) => {
+    const link = el('a', { href: '#' + id }, el('span', {}, String(i + 1)), label);
+    if (id === current[0]) link.setAttribute('aria-current', 'page');
+    return link;
+  }));
+  $('page').replaceChildren(...(user.role === 'teacher' ? [classPicker(current[1])] : []), current[2]());
 }
 
-async function runLoadTest() {
-  const runId = crypto.randomUUID();
-  const began = performance.now();
-  const jobs = Array.from({ length: LOAD_SIZE }, (_, i) => callApi('loadTest', { requestId: `${runId}-${i}` }));
-  const settled = await Promise.allSettled(jobs);
-  const seconds = ((performance.now() - began) / 1000).toFixed(1);
-  const done = settled.filter((s) => s.status === 'fulfilled').map((s) => s.value);
-  const { rows } = await callApi('loadTestCount', { runId });
-  const overlap = Math.max(0, ...done.map((a) => done.filter((b) => b.start <= a.start && b.end >= a.start).length));
-  return [
-    rows === LOAD_SIZE && done.length === LOAD_SIZE ? '✓ ผ่าน' : '✗ ไม่ผ่าน',
-    `ส่ง ${LOAD_SIZE} คำขอ สำเร็จ ${done.length} · บันทึกในชีต ${rows} แถว`,
-    `ใช้เวลารวม ${seconds} วินาที · ทำงานซ้อนกันสูงสุด ${overlap} คำขอ`,
-    `ต้องส่งซ้ำ ${done.filter((d) => d.tries > 1).length} คำขอ`,
-  ].join('\n');
-}
-
-function bindTest(buttonId, outputId, run) {
-  $(buttonId).addEventListener('click', async () => {
-    $(buttonId).disabled = true;
-    $(outputId).textContent = 'กำลังทดสอบ...';
-    try {
-      $(outputId).textContent = await run();
-    } catch (err) {
-      $(outputId).textContent = err.message;
-    }
-    $(buttonId).disabled = false;
-  });
+function classPicker(title) {
+  const select = el('select', { onchange: () => { classId = select.value; render(); } },
+    ...roster.classes.map((c) => el('option', { value: c.classId }, `${c.name} · ${c.subject}`)));
+  select.value = classId;
+  select.setAttribute('aria-label', 'เลือกห้อง');
+  return el('div', { className: 'row spread' }, el('h2', {}, title),
+    el('div', {}, roster.classes.length ? select : 'ยังไม่มีห้อง'));
 }
 
 async function start() {
   $('env').hidden = ENV !== 'test';
   $('logout').addEventListener('click', logout);
-  bindTest('folders', 'folders-out', runFolderCheck);
-  bindTest('load', 'load-out', runLoadTest);
+  window.addEventListener('hashchange', render);
+  $('password-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const form = event.target;
+    login('loginPassword', { email: form.email.value, password: form.password.value });
+    form.password.value = '';
+  });
+  google.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: ({ credential }) => login('loginGoogle', { idToken: credential }) });
 
-  if (!API_URL || !GOOGLE_CLIENT_ID) {
-    $('message').textContent = 'ระบบยังไม่เปิดใช้งาน';
-    return;
+  if (sessionStorage.getItem(TOKEN_KEY)) {
+    await callApi('whoami').then(openApp).catch((err) => showLogin(err.message));
+  } else {
+    showLogin();
   }
-  google.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: onGoogleLogin });
-  google.accounts.id.renderButton($('google'), { size: 'large', width: 280, text: 'signin_with', locale: 'th' });
-
-  if (sessionStorage.getItem('token_' + ENV)) {
-    await callApi('whoami').then(showUser).catch(() => showUser(null));
-  }
+  google.accounts.id.renderButton($('google'), { size: 'large', theme: 'filled_blue', width: Math.min(400, $('google').clientWidth), text: 'signin_with', locale: 'th' });
 }
 
 window.addEventListener('load', start);

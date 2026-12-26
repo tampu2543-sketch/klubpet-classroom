@@ -3,16 +3,19 @@
 const PUBLIC_ACTIONS = {
   ping: () => ({ ready: true }),
   loginGoogle: (req) => loginGoogle(req.idToken),
+  loginPassword: (req) => loginPassword(req.email, req.password),
 };
 
 const USER_ACTIONS = {
-  whoami: (req, user) => user,
+  whoami: (req, user) => profile(user),
+  logout: (req) => logout(req.token),
 };
 
 const TEACHER_ACTIONS = {
-  checkFolders: () => checkFolders(),
-  loadTest: (req) => loadTest(req.requestId),
-  loadTestCount: (req) => ({ rows: countRows('LoadTest', req.runId) }),
+  roster: () => roster(),
+  createClass: (req) => once(req.requestId, () => createClass(req)),
+  importStudents: (req) => once(req.requestId, () => importStudents(req)),
+  resetPassword: (req) => once(req.requestId, () => resetPassword(req)),
 };
 
 function doPost(e) {
@@ -20,7 +23,12 @@ function doPost(e) {
     return json({ ok: true, data: route(JSON.parse(e.postData.contents)) });
   } catch (err) {
     if (!err.userMessage) console.error(err.stack);
-    return json({ ok: false, error: err.userMessage || 'ระบบขัดข้อง ลองใหม่อีกครั้ง', retry: !err.userMessage });
+    return json({
+      ok: false,
+      error: err.userMessage || 'ระบบขัดข้อง ลองใหม่อีกครั้ง',
+      retry: !err.userMessage,
+      expired: !!err.expired,
+    });
   }
 }
 
@@ -46,11 +54,4 @@ function userError(message) {
   const err = new Error(message);
   err.userMessage = message;
   return err;
-}
-
-// จำลองการบันทึกงานหนึ่งครั้ง คืนเวลาเริ่มและจบเพื่อดูว่ารันซ้อนกันจริงกี่คำขอ
-function loadTest(requestId) {
-  const start = Date.now();
-  appendOnce('LoadTest', requestId, [isoNow()]);
-  return { start, end: Date.now() };
 }

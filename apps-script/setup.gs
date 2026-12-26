@@ -17,23 +17,8 @@ function setup() {
     ['files_folder', ''],
     ['backup_folder', ''],
   ]);
-  db.insertSheet('LoadTest').appendRow(['request_id', 'created_at']);
 
   createTables(db);
   props.setProperty('SHEET_ID', db.getId());
   console.log('สร้างชีตแล้ว: ' + db.getUrl());
-}
-
-// ตรวจว่าเปิดโฟลเดอร์ที่ครูวางลิงก์ไว้ในชีต Settings ได้ และไม่ได้แชร์สาธารณะ
-function checkFolders() {
-  return ['files_folder', 'backup_folder'].map((key) => {
-    const id = (getSetting(key).match(/[\w-]{25,}/) || [])[0];
-    if (!id) return { key, status: 'missing' };
-    try {
-      const access = DriveApp.getFolderById(id).getSharingAccess();
-      return { key, status: access === DriveApp.Access.PRIVATE ? 'ok' : 'shared' };
-    } catch (err) {
-      return { key, status: 'error' };
-    }
-  });
 }

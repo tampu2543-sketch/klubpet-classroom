@@ -10,40 +10,51 @@
 </head>
 <body>
   <p id="env" class="env" hidden>ระบบทดลอง ข้อมูลในนี้ไม่ใช้ในงานวิจัย</p>
-  <main class="login-card">
-    <section class="login-brand">
-      <img src="logo.png" alt="ตราโรงเรียนกลับเพชรศึกษา">
-      <h1>ระบบห้องเรียนออนไลน์</h1>
-      <p><b>โรงเรียนกลับเพชรศึกษา จังหวัดสงขลา<br>รายวิชาวิทยาการคำนวณ</b></p>
-      <small>By krufis.com</small>
-    </section>
 
-    <section class="login-form">
-      <div id="login">
+  <main id="login" class="login-wrap" hidden>
+    <div class="login-card">
+      <section class="login-brand">
+        <img src="logo.png" alt="ตราโรงเรียนกลับเพชรศึกษา">
+        <h1>ระบบห้องเรียนออนไลน์</h1>
+        <p><b>โรงเรียนกลับเพชรศึกษา จังหวัดสงขลา<br>รายวิชาวิทยาการคำนวณ</b></p>
+        <small>By krufis.com</small>
+      </section>
+      <section class="login-form">
         <h2>เข้าสู่ระบบ</h2>
         <p class="muted">ใช้อีเมลของโรงเรียน</p>
         <div id="google"></div>
-      </div>
-      <p id="message" role="status"></p>
-
-      <div id="result" hidden>
-        <h2>✓ ล็อกอินสำเร็จ</h2>
-        <p id="who"></p>
-        <div id="teacher" hidden>
-          <button id="folders" class="btn" type="button">ตรวจโฟลเดอร์ไดรฟ์</button>
-          <p id="folders-out" class="output" role="status"></p>
-          <button id="load" class="btn" type="button">ทดสอบ 35 คนส่งพร้อมกัน</button>
-          <p id="load-out" class="output" role="status"></p>
-        </div>
-        <button id="logout" class="btn btn-pink" type="button">ออกจากระบบ</button>
-      </div>
-    </section>
+        <p class="or">หรือ</p>
+        <form id="password-form">
+          <label>อีเมล <input name="email" type="email" autocomplete="username" required></label>
+          <label>รหัสผ่าน <input name="password" type="password" autocomplete="current-password" required></label>
+          <button class="btn">เข้าสู่ระบบ</button>
+        </form>
+        <p id="login-message" class="message" role="status"></p>
+        <p class="muted center">ลืมรหัสผ่าน ให้บอกคุณครูเพื่อรีเซ็ต</p>
+      </section>
+    </div>
   </main>
+
+  <div id="app" hidden>
+    <header class="topbar wood">
+      <img src="logo.png" alt="">
+      <div class="sysname">ระบบห้องเรียนออนไลน์<small id="room-line"></small></div>
+      <div class="user"><b id="user-name"></b><small id="user-role"></small></div>
+      <button id="logout" class="btn" type="button">ออกจากระบบ</button>
+    </header>
+    <div class="body">
+      <nav id="menu" class="panel nav" aria-label="เมนู"></nav>
+      <main id="page"></main>
+    </div>
+  </div>
+
   <footer>ระบบห้องเรียนออนไลน์ รายวิชาวิทยาการคำนวณ โรงเรียนกลับเพชรศึกษา</footer>
 
   <script src="https://accounts.google.com/gsi/client"></script>
   <script src="js/config.js"></script>
   <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/students.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

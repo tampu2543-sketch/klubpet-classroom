@@ -1,40 +1,7 @@
-// ทดสอบการตรวจสิทธิ์และการกันบันทึกซ้ำ โดยจำลองบริการของกูเกิล
+// ทดสอบล็อกอิน สิทธิ์ และรายชื่อนักเรียน
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import vm from 'node:vm';
-
-const CLIENT_ID = 'client-for-test';
-const TEACHER = 'teacher@klubpet.ac.th';
-
-function backend(claims, status = 200) {
-  const cache = new Map([['settings', JSON.stringify({ teacher_email: TEACHER })]]);
-  const rows = [['request_id', 'created_at']];
-  const sheet = {
-    getRange: () => ({
-      createTextFinder: (id) => ({ matchEntireCell: () => ({ findNext: () => rows.find((r) => r[0] === id) || null }) }),
-      getValues: () => rows.map((r) => [r[0]]),
-    }),
-    appendRow: (row) => rows.push(row),
-  };
-  let uuid = 0;
-  const context = vm.createContext({
-    console: { error() {}, log() {} },
-    CacheService: { getScriptCache: () => ({ get: (k) => cache.get(k) ?? null, put: (k, v) => cache.set(k, v) }) },
-    ContentService: { MimeType: {}, createTextOutput: (text) => ({ setMimeType: () => text }) },
-    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: () => 'sheet' }) },
-    SpreadsheetApp: { openById: () => ({ getSheetByName: () => sheet }), flush() {} },
-    UrlFetchApp: { fetch: () => ({ getResponseCode: () => status, getContentText: () => JSON.stringify(claims) }) },
-    Utilities: { getUuid: () => `uuid-${++uuid}`, formatDate: () => 'now' },
-  });
-  for (const file of ['auth', 'db', 'setup', 'Code']) {
-    const code = readFileSync(new URL(`../apps-script/${file}.gs`, import.meta.url), 'utf8');
-    vm.runInContext(code.replace(/GOOGLE_CLIENT_ID = '.*?'/, `GOOGLE_CLIENT_ID = '${CLIENT_ID}'`), context);
-  }
-  const call = (req) => JSON.parse(context.doPost({ postData: { contents: JSON.stringify(req) } }));
-  return { call, rows };
-}
+import { CLIENT_ID, system, TEACHER } from './fake-google.mjs';
 
 const claimsFor = (email, extra = {}) => ({
   aud: CLIENT_ID,
@@ -46,47 +13,139 @@ const claimsFor = (email, extra = {}) => ({
   ...extra,
 });
 
-const login = (claims, status) => {
-  const api = backend(claims, status);
-  return { ...api, reply: api.call({ action: 'loginGoogle', idToken: 'x' }) };
-};
+let requests = 0;
+const kid = (n, extra = {}) => ({ studentId: `100${n}`, name: `เด็ก ${n}`, nickname: '', email: `kid${n}@klubpet.ac.th`, className: 'ป.4/1', password: `secret-${n}`, ...extra });
 
-test('แยกครูกับนักเรียนจากอีเมลในโทเค็น', () => {
-  assert.equal(login(claimsFor('Teacher@klubpet.ac.th')).reply.data.user.role, 'teacher');
-  assert.equal(login(claimsFor('kid@klubpet.ac.th')).reply.data.user.role, 'student');
+function classroom() {
+  const sys = system();
+  sys.run('createTables(openDb())');
+  const google = (email, extra) => {
+    sys.google.claims = claimsFor(email, extra);
+    return sys.call({ action: 'loginGoogle', idToken: 'x' });
+  };
+  const password = (email, pass) => sys.call({ action: 'loginPassword', email, password: pass });
+  const teacher = google(TEACHER).data.token;
+  const asTeacher = (action, data = {}) => sys.call({ action, token: teacher, requestId: `request-${++requests}`, ...data });
+  return { ...sys, google, password, asTeacher };
+}
+
+function withKids(rows = [kid(1), kid(2)]) {
+  const room = classroom();
+  assert.equal(room.asTeacher('createClass', { name: 'ป.4/1', subject: 'วิทยาการคำนวณ' }).ok, true);
+  const reply = room.asTeacher('importStudents', { rows, inSample: true });
+  assert.equal(reply.ok, true, reply.error);
+  return room;
+}
+
+test('แยกครู นักเรียน และคนที่ไม่มีในรายชื่อ จากอีเมลในโทเค็น', () => {
+  const { google } = withKids();
+  assert.equal(google('Teacher@klubpet.ac.th').data.user.role, 'teacher');
+  assert.deepEqual(google('kid1@klubpet.ac.th').data.user, { role: 'student', name: 'เด็ก 1', nickname: '', classes: ['ป.4/1'] });
+  assert.match(google('stranger@klubpet.ac.th').error, /ติดต่อครู/);
 });
 
-test('ปฏิเสธโทเค็นที่ไม่ถูกต้อง', () => {
+test('ปฏิเสธโทเค็นกูเกิลที่ไม่ถูกต้อง และให้ส่งซ้ำเมื่อกูเกิลขัดข้อง', () => {
+  const room = classroom();
   const bad = [{ aud: 'other' }, { iss: 'evil.com' }, { exp: '1' }, { email_verified: 'false' }, { hd: 'gmail.com' }, { hd: undefined }];
-  for (const extra of bad) assert.equal(login(claimsFor(TEACHER, extra)).reply.ok, false, JSON.stringify(extra));
-  assert.equal(login({}, 400).reply.ok, false);
+  for (const extra of bad) assert.equal(room.google(TEACHER, extra).ok, false, JSON.stringify(extra));
+  const down = system({ status: 503 });
+  assert.equal(down.call({ action: 'loginGoogle', idToken: 'x' }).retry, true);
+  const refused = system({ status: 400 });
+  assert.equal(refused.call({ action: 'loginGoogle', idToken: 'x' }).ok, false);
 });
 
-test('กูเกิลขัดข้องให้ส่งซ้ำได้', () => {
-  assert.equal(login({}, 503).reply.retry, true);
+test('รหัสผ่านสำรอง: ถูกเข้าได้ ผิดเข้าไม่ได้ และชีตไม่มีรหัสจริง', () => {
+  const { password, table } = withKids();
+  assert.equal(password(' KID1@klubpet.ac.th ', 'secret-1').data.user.name, 'เด็ก 1');
+  assert.equal(password('kid1@klubpet.ac.th', 'secret-2').ok, false);
+  assert.equal(password('kid1@klubpet.ac.th', '').ok, false);
+  assert.equal(password('nobody@klubpet.ac.th', 'secret-1').error, password('kid2@klubpet.ac.th', 'x').error);
+  assert.equal(password(TEACHER, 'secret-1').ok, false);
+  assert.ok(!JSON.stringify(table('Students')).includes('secret-'));
 });
 
-test('ไม่มีเซสชันเรียกข้อมูลไม่ได้', () => {
-  const { call } = backend({});
-  for (const action of ['whoami', 'loadTest', 'checkFolders']) assert.equal(call({ action, token: 'fake' }).ok, false);
+test('ใส่รหัสผิด 5 ครั้งถูกพัก และครูรีเซ็ตแล้วเข้าได้', () => {
+  const { password, asTeacher } = withKids();
+  for (let i = 0; i < 5; i++) password('kid1@klubpet.ac.th', 'wrong');
+  assert.match(password('kid1@klubpet.ac.th', 'secret-1').error, /รอ 10 นาที/);
+  assert.equal(password('kid2@klubpet.ac.th', 'secret-2').ok, true);
+  assert.equal(asTeacher('resetPassword', { studentId: '1001', password: 'new-secret' }).ok, true);
+  assert.equal(password('kid1@klubpet.ac.th', 'secret-1').ok, false);
+  assert.equal(password('kid1@klubpet.ac.th', 'new-secret').ok, true);
 });
 
-test('นักเรียนเรียกคำสั่งของครูไม่ได้', () => {
-  const { call, reply, rows } = login(claimsFor('kid@klubpet.ac.th'));
-  assert.equal(call({ action: 'loadTest', token: reply.data.token, requestId: 'request-1' }).ok, false);
-  assert.equal(rows.length, 1);
+test('รีเซ็ตรหัสหรือออกจากระบบแล้ว เซสชันเดิมใช้ไม่ได้', () => {
+  const { call, password, asTeacher } = withKids();
+  const kid1 = password('kid1@klubpet.ac.th', 'secret-1').data.token;
+  const kid2 = password('kid2@klubpet.ac.th', 'secret-2').data.token;
+  asTeacher('resetPassword', { studentId: '1001', password: 'new-secret' });
+  assert.equal(call({ action: 'whoami', token: kid1 }).expired, true);
+  assert.equal(call({ action: 'whoami', token: kid2 }).ok, true);
+  call({ action: 'logout', token: kid2 });
+  assert.equal(call({ action: 'whoami', token: kid2 }).expired, true);
+});
+
+test('ไม่มีเซสชันหรือเป็นนักเรียน เรียกคำสั่งครูไม่ได้ และข้อมูลไม่เปลี่ยน', () => {
+  const { call, password, table } = withKids();
+  const token = password('kid1@klubpet.ac.th', 'secret-1').data.token;
+  const before = JSON.stringify([table('Students'), table('Classes')]);
+  for (const action of ['roster', 'createClass', 'importStudents', 'resetPassword']) {
+    const req = { action, requestId: 'request-kid', role: 'teacher', email: TEACHER, name: 'x', subject: 'y', studentId: '1002', password: 'hacked-1', rows: [kid(9)] };
+    assert.match(call({ ...req, token }).error, /ครูเท่านั้น/);
+    assert.equal(call({ ...req, token: 'fake' }).expired, true);
+  }
+  assert.equal(JSON.stringify([table('Students'), table('Classes')]), before);
 });
 
 test('คำสั่งแปลกปลอมถูกปฏิเสธ', () => {
-  const { call, reply } = login(claimsFor(TEACHER));
-  for (const action of ['constructor', '__proto__', 'nope']) assert.equal(call({ action, token: reply.data.token }).ok, false);
+  const { asTeacher } = classroom();
+  for (const action of ['constructor', '__proto__', 'nope']) assert.equal(asTeacher(action).ok, false);
 });
 
-test('ส่งคำขอเดิมซ้ำแล้วบันทึกแถวเดียว', () => {
-  const { call, reply, rows } = login(claimsFor(TEACHER));
-  const req = { action: 'loadTest', token: reply.data.token, requestId: 'run-0001-1' };
-  assert.equal(call(req).ok, true);
-  assert.equal(call(req).ok, true);
-  assert.equal(rows.length, 2);
-  assert.equal(call({ action: 'loadTestCount', token: reply.data.token, runId: 'run-0001' }).data.rows, 1);
+test('รายชื่อที่ส่งให้หน้าครูไม่มีแฮชรหัสผ่าน', () => {
+  const { asTeacher, table } = withKids();
+  const reply = JSON.stringify(asTeacher('roster'));
+  for (const s of table('Students')) assert.ok(!reply.includes(s.password_hash) && !reply.includes(s.password_salt));
+});
+
+test('ส่งคำขอนำเข้าเดิมซ้ำ ได้ผลเดิมและไม่มีแถวซ้ำ', () => {
+  const { asTeacher, table } = withKids();
+  const req = { requestId: 'request-same', rows: [kid(3)], inSample: false };
+  assert.deepEqual(asTeacher('importStudents', req).data, { added: ['1003'], updated: 0 });
+  assert.deepEqual(asTeacher('importStudents', req).data, { added: ['1003'], updated: 0 });
+  assert.equal(table('Students').length, 3);
+  assert.equal(table('Students')[2].in_sample, false);
+});
+
+test('นำเข้าคนเดิม: แก้ชื่อได้ แต่รหัสวิจัย รหัสผ่าน และกลุ่มตัวอย่างไม่เปลี่ยน', () => {
+  const { asTeacher, table, password } = withKids([kid(2), kid(1)]);
+  assert.deepEqual(table('Students').map((s) => [s.student_id, s.research_code]), [['1001', 'S01'], ['1002', 'S02']]);
+  const reply = asTeacher('importStudents', { rows: [kid(1, { name: 'ชื่อใหม่', password: 'other-pass' }), kid(0)], inSample: false });
+  assert.deepEqual(reply.data, { added: ['1000'], updated: 1 });
+  assert.deepEqual(table('Students').map((s) => [s.student_id, s.research_code, s.name, s.in_sample]),
+    [['1001', 'S01', 'ชื่อใหม่', true], ['1002', 'S02', 'เด็ก 2', true], ['1000', 'S03', 'เด็ก 0', false]]);
+  assert.equal(password('kid1@klubpet.ac.th', 'secret-1').ok, true);
+  assert.equal(table('Enrollments').length, 3);
+});
+
+test('มีแถวผิดแม้แถวเดียว ไม่บันทึกเลยและบอกว่าแถวไหน', () => {
+  const { asTeacher, table } = withKids();
+  const bad = [
+    [{ email: 'a@gmail.com' }, /@klubpet/], [{ email: 'kid1@klubpet.ac.th' }, /คนอื่นใช้แล้ว/], [{ email: TEACHER }, /คนอื่นใช้แล้ว/],
+    [{ className: 'ป.9/9' }, /ไม่พบห้อง/], [{ name: '' }, /ยังไม่ได้ใส่ชื่อ/], [{ name: '=1+1' }, /เครื่องหมาย/], [{ studentId: 'ก1' }, /รหัสประจำตัว/],
+    [{ studentId: '1004' }, /ซ้ำ/], [{ password: '123' }, /รหัสผ่าน/],
+  ];
+  for (const [extra, message] of bad) {
+    assert.match(asTeacher('importStudents', { rows: [kid(4), kid(5, extra)] }).error, message);
+    assert.equal(table('Students').length, 2);
+    assert.equal(table('Enrollments').length, 2);
+  }
+  assert.match(asTeacher('importStudents', { rows: [kid(4), kid(5, { name: '' })] }).error, /คนที่ 2/);
+});
+
+test('สร้างห้องชื่อและวิชาซ้ำไม่ได้', () => {
+  const { asTeacher, table } = withKids();
+  assert.equal(asTeacher('createClass', { name: 'ป.4/1', subject: 'วิทยาการคำนวณ' }).ok, false);
+  assert.equal(asTeacher('createClass', { name: 'ป.4/2', subject: 'วิทยาการคำนวณ' }).data.classId, 'C2');
+  assert.equal(table('Classes').length, 2);
 });

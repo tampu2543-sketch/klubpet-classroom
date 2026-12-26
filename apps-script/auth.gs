@@ -3,13 +3,87 @@
 const GOOGLE_CLIENT_ID = '531566331761-fptcg4ikj0b1aleh0qtgedsp5c7njdl1.apps.googleusercontent.com'; // ต้องตรงกับ docs/js/config.js
 const SCHOOL_DOMAIN = 'klubpet.ac.th';
 const SESSION_SECONDS = 6 * 60 * 60;
+const MAX_WRONG_PASSWORDS = 5;
+const WRONG_PASSWORD_SECONDS = 10 * 60;
 
 function loginGoogle(idToken) {
   const email = verifyGoogleToken(idToken);
-  const user = { email, role: email === getSetting('teacher_email').toLowerCase() ? 'teacher' : 'student' };
+  if (email === teacherEmail()) return startSession({ role: 'teacher', email });
+  const student = findStudent(email);
+  if (!student) throw userError('ไม่พบอีเมลนี้ในรายชื่อนักเรียน ติดต่อครู');
+  return startSession({ role: 'student', email, studentId: String(student.student_id) });
+}
+
+// ทางสำรองของนักเรียนเท่านั้น ครูใช้ปุ่มกูเกิล
+function loginPassword(rawEmail, password) {
+  const email = String(rawEmail).trim().toLowerCase().slice(0, 100);
+  const cache = CacheService.getScriptCache();
+  const wrongKey = 'wrong_' + email;
+  const wrong = Number(cache.get(wrongKey));
+  if (wrong >= MAX_WRONG_PASSWORDS) throw userError('ใส่รหัสผิดหลายครั้ง รอ 10 นาทีแล้วลองใหม่ หรือบอกคุณครู');
+
+  const student = email.endsWith('@' + SCHOOL_DOMAIN) && findStudent(email);
+  if (!student || !student.password_hash || hashPassword(password, student.password_salt) !== student.password_hash) {
+    cache.put(wrongKey, String(wrong + 1), WRONG_PASSWORD_SECONDS);
+    throw userError('อีเมลหรือรหัสผ่านไม่ถูกต้อง');
+  }
+  cache.remove(wrongKey);
+  return startSession({ role: 'student', email, studentId: String(student.student_id) });
+}
+
+function teacherEmail() {
+  return getSetting('teacher_email').toLowerCase();
+}
+
+function findStudent(email) {
+  return readTable('Students').find((s) => s.active === true && String(s.email).toLowerCase() === email);
+}
+
+// กุญแจลับอยู่ใน Script Properties ชีตหลุดอย่างเดียวจึงเดารหัสไม่ได้ ถ้ากุญแจหายต้องตั้งรหัสใหม่ทุกคน
+function hashPassword(password, salt) {
+  const props = PropertiesService.getScriptProperties();
+  let key = props.getProperty('PASSWORD_KEY');
+  if (!key) {
+    key = Utilities.getUuid() + Utilities.getUuid();
+    props.setProperty('PASSWORD_KEY', key);
+  }
+  return Utilities.base64Encode(Utilities.computeHmacSha256Signature(salt + ':' + password, key, Utilities.Charset.UTF_8));
+}
+
+function startSession(user) {
   const token = Utilities.getUuid() + Utilities.getUuid();
-  CacheService.getScriptCache().put('session_' + token, JSON.stringify(user), SESSION_SECONDS);
-  return { token, user };
+  CacheService.getScriptCache().put('session_' + token, JSON.stringify({ ...user, at: Date.now() }), SESSION_SECONDS);
+  return { token, user: profile(user) };
+}
+
+function requireUser(token) {
+  const cache = CacheService.getScriptCache();
+  const user = JSON.parse(cache.get('session_' + token) || 'null');
+  // ครูตั้งรหัสใหม่แล้ว เซสชันเดิมของนักเรียนคนนั้นใช้ไม่ได้
+  if (!user || (user.studentId && Number(cache.get('reset_' + user.studentId)) >= user.at)) {
+    const err = userError('หมดเวลาใช้งาน กรุณาล็อกอินใหม่');
+    err.expired = true;
+    throw err;
+  }
+  return user;
+}
+
+function logout(token) {
+  CacheService.getScriptCache().remove('session_' + token);
+  return {};
+}
+
+// ข้อมูลของตัวเองที่หน้าเว็บใช้แสดง
+function profile(user) {
+  if (user.role === 'teacher') return { role: 'teacher' };
+  const student = readTable('Students').find((s) => String(s.student_id) === user.studentId);
+  const classIds = readTable('Enrollments').filter((e) => String(e.student_id) === user.studentId).map((e) => e.class_id);
+  return {
+    role: 'student',
+    name: student.name,
+    nickname: student.nickname,
+    classes: activeClasses().filter((c) => classIds.includes(c.class_id)).map((c) => c.name),
+  };
 }
 
 // กูเกิลตรวจลายเซ็นให้ ที่เหลือเราตรวจเอง
@@ -31,10 +105,4 @@ function verifyGoogleToken(idToken) {
   if (!valid) throw userError('ล็อกอินไม่สำเร็จ ลองใหม่อีกครั้ง');
   if (claims.hd !== SCHOOL_DOMAIN) throw userError('ใช้ได้เฉพาะอีเมลของโรงเรียน');
   return claims.email.toLowerCase();
-}
-
-function requireUser(token) {
-  const saved = CacheService.getScriptCache().get('session_' + token);
-  if (!saved) throw userError('หมดเวลาใช้งาน กรุณาล็อกอินใหม่');
-  return JSON.parse(saved);
 }

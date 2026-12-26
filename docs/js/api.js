@@ -1,18 +1,22 @@
 // เรียกหลังบ้าน ถ้าเน็ตสะดุดหรือระบบแน่น จะรอแบบสุ่มเวลาแล้วส่งใหม่เอง
-// คำขอที่บันทึกข้อมูลต้องมี requestId เพื่อไม่ให้บันทึกซ้ำ
+// คำขอที่บันทึกข้อมูลใช้ saveApi ซึ่งใส่รหัสคำขอให้ เพื่อไม่ให้บันทึกซ้ำ
 
 const MAX_TRIES = 5;
+const TOKEN_KEY = 'token_' + ENV;
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function callApi(action, data = {}) {
-  const body = JSON.stringify({ ...data, action, token: sessionStorage.getItem('token_' + ENV) });
+  const body = JSON.stringify({ ...data, action, token: sessionStorage.getItem(TOKEN_KEY) });
   for (let tries = 1; ; tries++) {
     const reply = await send(body);
-    if (reply.ok) return { ...reply.data, tries };
+    if (reply.ok) return reply.data;
+    if (reply.expired) showLogin(reply.error);
     if (!reply.retry || tries === MAX_TRIES) throw new Error(reply.error);
     await wait(2 ** tries * 500 * (0.5 + Math.random()));
   }
 }
+
+const saveApi = (action, data) => callApi(action, { ...data, requestId: crypto.randomUUID() });
 
 async function send(body) {
   try {

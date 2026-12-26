@@ -14,26 +14,32 @@ function getSetting(key) {
   return String(settings[key] || '').trim();
 }
 
-// เพิ่มแถวเพียงครั้งเดียวต่อรหัสคำขอ แม้หน้าเว็บจะส่งซ้ำ
-function appendOnce(sheetName, requestId, values) {
+// คืนทุกแถวเป็นอ็อบเจกต์ตามชื่อคอลัมน์
+function readTable(name) {
+  const [header, ...rows] = openDb().getSheetByName(name).getDataRange().getValues();
+  return rows.map((row) => Object.fromEntries(header.map((column, i) => [column, row[i]])));
+}
+
+// เขียนทุกแถวกลับ ใช้กับตารางที่แก้หรือเพิ่มแถว ไม่ใช่ลบ และต้องเรียกภายใน once
+function writeTable(name, rows) {
+  const values = rows.map((row) => TABLES[name].map((column) => row[column]));
+  openDb().getSheetByName(name).getRange(2, 1, values.length, TABLES[name].length).setValues(values);
+}
+
+// เขียนทีละคำขอ ถ้าหน้าเว็บส่งคำขอเดิมซ้ำ จะคืนผลเดิมโดยไม่เขียนซ้ำ
+function once(requestId, write) {
   if (!/^[\w-]{8,80}$/.test(requestId)) throw userError('รหัสคำขอไม่ถูกต้อง');
-  const sheet = openDb().getSheetByName(sheetName); // เปิดก่อนล็อก คนอื่นจะได้รอสั้นลง
+  const cache = CacheService.getScriptCache();
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
-    const found = sheet.getRange('A:A').createTextFinder(requestId).matchEntireCell(true).findNext();
-    if (!found) sheet.appendRow([requestId, ...values]);
+    const done = cache.get('done_' + requestId);
+    if (done) return JSON.parse(done);
+    const result = write();
     SpreadsheetApp.flush();
+    cache.put('done_' + requestId, JSON.stringify(result), 600);
+    return result;
   } finally {
     lock.releaseLock();
   }
-}
-
-function countRows(sheetName, idPrefix) {
-  const ids = openDb().getSheetByName(sheetName).getRange('A:A').getValues();
-  return ids.filter(([id]) => String(id).startsWith(idPrefix + '-')).length;
-}
-
-function isoNow() {
-  return Utilities.formatDate(new Date(), 'Asia/Bangkok', "yyyy-MM-dd'T'HH:mm:ssXXX");
 }

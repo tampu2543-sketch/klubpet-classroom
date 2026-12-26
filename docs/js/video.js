@@ -1,6 +1,5 @@
 // หน้าวิดีโอของนักเรียน: เล่นยูทูบ เก็บการดูไว้ในเครื่องก่อน แล้วส่งเป็นชุด
 
-const TEST_TOPIC = 'T1'; // เฟส 3 ทดสอบเรื่องเดียว รายการเรื่องครบมาในเฟส 4
 const TICK_MS = 500;
 const sendDelay = () => 40000 + Math.random() * 20000; // สุ่มเวลา ทั้งห้องจะได้ไม่ส่งพร้อมกัน
 
@@ -17,17 +16,8 @@ function youtubeError(code) {
   return [101, 150].includes(code) ? 'เจ้าของคลิปไม่อนุญาตให้เล่นนอกยูทูบ' : `เปิดคลิปไม่ได้ (รหัส ${code})`;
 }
 
-function videoPage() {
-  const page = el('div', { className: 'stack' }, el('p', { className: 'panel' }, 'กำลังเปิดบทเรียน...'));
-  callApi('lesson', { topicId: TEST_TOPIC }).then(({ title, videos }) => {
-    if (!page.isConnected) return;
-    if (!videos.length) return page.replaceChildren(el('p', { className: 'panel' }, 'ยังไม่มีบทเรียน'));
-    page.replaceChildren(el('h2', {}, title), videoPlayer(videos[0]));
-  }).catch((err) => page.replaceChildren(el('p', { className: 'panel message' }, err.message)));
-  return page;
-}
-
-function videoPlayer(video) {
+// onDone ถูกเรียกเมื่อหลังบ้านยืนยันแล้วว่าดูจบ
+function videoPlayer(video, onDone) {
   const recorder = createRecorder(video);
   const { state } = recorder;
   const watch = createWatch(state, recorder.addEvent);
@@ -46,7 +36,13 @@ function videoPlayer(video) {
   const saved = el('small', { role: 'status' });
   const box = el('section', { className: 'panel video' }, el('div', { className: 'screen' }, target),
     el('div', { className: 'controls' }, slider, playButton, backButton, fullButton, time), warning);
-  recorder.onsaved = (text) => { saved.textContent = text; };
+  recorder.onsaved = (text, done) => {
+    saved.textContent = text;
+    if (done && !video.progress.done) {
+      video.progress.done = true;
+      onDone();
+    }
+  };
 
   function show() {
     if (document.activeElement !== slider) slider.value = state.lastSec;
@@ -174,6 +170,10 @@ function videoPlayer(video) {
 
 // เก็บยอดสะสมและเหตุการณ์ไว้ในเครื่อง ส่งไม่สำเร็จก็ยังอยู่ และส่งใหม่ได้โดยไม่นับซ้ำ
 function createRecorder(video) {
+  if (user.role === 'teacher') {
+    const skip = () => {}; // ครูดูตัวอย่าง ไม่บันทึกอะไร
+    return { state: { ...video.progress, done: true }, addEvent: skip, keep: skip, start: skip, stop: skip, send: skip, sendLast: skip };
+  }
   const key = `watch_${ENV}_${user.studentId}_${video.videoId}`;
   const local = JSON.parse(localStorage.getItem(key) || 'null');
   const state = { ...video.progress };
@@ -214,15 +214,16 @@ function createRecorder(video) {
   async function send() {
     if (sending) return;
     sending = true;
+    let progress;
     try {
       do {
-        const { progress } = await callApi('watch', nextRequest());
+        ({ progress } = await callApi('watch', nextRequest()));
         batch = null;
         if (state.done && !progress.done) dirty = true; // หลังบ้านยังไม่ยอมรับว่าดูจบ ส่งใหม่รอบหน้า
         if (dirty || queue.length) store();
         else localStorage.removeItem(key);
       } while (queue.length);
-      recorder.onsaved('บันทึกการดูแล้ว');
+      recorder.onsaved('บันทึกการดูแล้ว', progress.done);
     } catch (err) {
       dirty = true;
       recorder.onsaved(err.message);

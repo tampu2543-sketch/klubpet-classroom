@@ -9,7 +9,11 @@ const PUBLIC_ACTIONS = {
 const USER_ACTIONS = {
   whoami: (req, user) => profile(user),
   logout: (req) => logout(req.token),
+  lessons: (req, user) => lessons(user),
   lesson: (req, user) => lesson(req.topicId, user),
+  image: (req, user) => image(req.topicId, user),
+  viewSummary: (req, user) => viewSummary(req, user),
+  accept: (req, user) => accept(req, user),
   watch: (req, user) => watch(req, user),
 };
 
@@ -19,7 +23,10 @@ const TEACHER_ACTIONS = {
   importStudents: (req) => once(req.requestId, () => importStudents(req)),
   resetPassword: (req) => once(req.requestId, () => resetPassword(req)),
   usage: (req) => usage(req.classId),
-  saveVideo: (req) => once(req.requestId, () => saveVideo(req)),
+  unlock: (req) => once(req.requestId, () => unlock(req)),
+  topics: () => topicList(),
+  saveTopic: (req) => once(req.requestId, () => saveTopic(req)),
+  fillSampleLessons: (req) => once(req.requestId, () => fillSampleLessons()),
 };
 
 function doPost(e) {

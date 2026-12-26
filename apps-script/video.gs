@@ -5,23 +5,6 @@ const MAX_EVENTS = 200;
 const WATCH_SLACK_SEC = 30; // เผื่อเวลาส่งข้อมูลและเน็ตช้า
 const END_SLACK_SEC = 3;
 
-function lesson(topicId, user) {
-  const topic = readTable('Topics').find((t) => t.topic_id === topicId);
-  if (!topic || (topic.published !== true && user.role !== 'teacher')) return { title: '', videos: [] };
-  const progress = readTable('VideoProgress').filter((p) => String(p.student_id) === user.studentId);
-  const videos = readTable('Videos').filter((v) => v.topic_id === topicId && v.active === true).sort((a, b) => a.sort - b.sort);
-  if (user.role === 'student') videos.forEach((v) => markOpened(user.studentId, v.video_id));
-  return {
-    title: topic.title,
-    videos: videos.map((v) => ({
-      videoId: v.video_id,
-      youtubeId: v.youtube_id,
-      durationSec: v.duration_sec,
-      progress: watchState(progress.find((p) => p.video_id === v.video_id)),
-    })),
-  };
-}
-
 // จำเวลาที่เปิดครั้งแรก ใช้ตรวจว่าตำแหน่งที่ส่งมาไม่เร็วกว่าเวลาจริง
 function markOpened(studentId, videoId) {
   const cache = CacheService.getScriptCache();
@@ -44,9 +27,8 @@ function watchState(row) {
 function watch(req, user) {
   if (user.role !== 'student') throw userError('บันทึกการดูเฉพาะนักเรียน');
   checkRequestId(req.batchId);
-  const video = readTable('Videos').find((v) => v.video_id === req.videoId && v.active === true);
-  const topic = video && readTable('Topics').find((t) => t.topic_id === video.topic_id);
-  if (!topic || topic.published !== true) throw userError('คลิปนี้เปลี่ยนแล้ว เปิดหน้าบทเรียนใหม่อีกครั้ง');
+  const video = readCached('Videos').find((v) => v.video_id === req.videoId && v.active === true);
+  if (!video) throw userError('คลิปนี้เปลี่ยนแล้ว เปิดหน้าบทเรียนใหม่อีกครั้ง');
 
   const now = Date.now();
   const isMine = (p) => String(p.student_id) === user.studentId && p.video_id === video.video_id;
@@ -67,6 +49,7 @@ function watch(req, user) {
   // หาแถวก่อนล็อก แถวไม่เคยถูกลบหรือสลับ ล็อกจึงสั้น
   let rows = readTable('VideoProgress');
   let index = rows.findIndex(isMine);
+  if (index < 0) requireClip(video, user);
   const row = locked(() => {
     if (index < 0) {
       rows = readTable('VideoProgress');
@@ -76,9 +59,24 @@ function watch(req, user) {
     if (index < 0) appendRows('VideoProgress', [merged]);
     else writeRows('VideoProgress', index + 2, [merged]);
     if (events.length && !hasId('VideoEvents', events[0].event_id)) appendRows('VideoEvents', events);
+    if (merged.done_at !== '') finishTopic(video.topic_id, user.studentId, rows, merged);
     return merged;
   });
   return { progress: watchState(row) };
+}
+
+// เริ่มดูคลิปใหม่ได้เมื่อเรื่องเปิดแล้ว และดูคลิปก่อนหน้าจบ
+function requireClip(video, user) {
+  openTopic(video.topic_id, user);
+  if (!clipStates(video.topic_id, user).some((c) => c.videoId === video.video_id && c.open)) throw userError('ดูคลิปก่อนหน้าให้จบก่อน');
+}
+
+// ดูครบทุกคลิปในรอบแรก ได้ดาววิดีโอครั้งเดียว
+function finishTopic(topicId, studentId, rows, latest) {
+  const done = new Set(rows.filter((p) => String(p.student_id) === studentId && p.done_at !== '').map((p) => p.video_id)).add(latest.video_id);
+  if (!activeClips(topicId).every((v) => done.has(v.video_id))) return;
+  const mine = progressOf(studentId).get(topicId);
+  if (!mine || mine.video_done_at === '') finishVideos(studentId, topicId);
 }
 
 // รวมยอดใหม่กับของเดิม ยอดลดลงไม่ได้ และเพิ่มได้ไม่เกินเวลาที่ผ่านไปจริง
@@ -107,23 +105,4 @@ function mergeWatch(old, state, video, studentId, now, firstEvent) {
 
 function positive(value) {
   return Number.isFinite(value) && value > 0 ? value : 0;
-}
-
-// คลิปใหม่ได้รหัสใหม่ คลิปเดิมถูกปิดแต่ประวัติการดูยังอยู่
-function saveVideo(req) {
-  const topics = readTable('Topics');
-  const topic = topics.find((t) => t.topic_id === req.topicId);
-  if (!topic) throw userError('ไม่พบเรื่องนี้');
-  if (!/^[\w-]{11}$/.test(req.youtubeId)) throw userError('ลิงก์ยูทูบไม่ถูกต้อง');
-  const duration = Math.floor(positive(req.durationSec));
-  if (duration < 5 || duration > 4 * 3600) throw userError('อ่านความยาวคลิปไม่ได้ กดเล่นคลิปก่อนแล้วลองใหม่');
-
-  const videos = readTable('Videos');
-  const videoId = 'V' + nextNumber(videos.map((v) => v.video_id));
-  videos.filter((v) => v.topic_id === req.topicId).forEach((v) => { v.active = false; });
-  videos.push({ video_id: videoId, topic_id: req.topicId, sort: 1, youtube_id: req.youtubeId, duration_sec: duration, active: true });
-  writeTable('Videos', videos);
-  topic.published = true;
-  writeTable('Topics', topics);
-  return { videoId };
 }

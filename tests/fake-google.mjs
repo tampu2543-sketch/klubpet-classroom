@@ -40,9 +40,10 @@ function fakeSheet(rows) {
 }
 
 export function system({ name = 'ห้องเรียนออนไลน์ (ทดลอง) - ฐานข้อมูล', claims = {}, status = 200 } = {}) {
-  const sheets = new Map([['Settings', fakeSheet([['key', 'value'], ['teacher_email', TEACHER]])]]);
+  const sheets = new Map([['Settings', fakeSheet([['key', 'value'], ['teacher_email', TEACHER], ['files_folder', 'https://drive.google.com/drive/folders/folder-id-for-testing-only']])]]);
   const cache = new Map();
   const props = new Map([['SHEET_ID', 'sheet']]);
+  const files = [];
   const google = { claims, status };
   const db = {
     getName: () => name,
@@ -54,6 +55,10 @@ export function system({ name = 'ห้องเรียนออนไลน�
     console: { error(e) { system.lastError = e; }, log() {} },
     CacheService: { getScriptCache: () => ({ get: (k) => cache.get(k) ?? null, put: (k, v) => cache.set(k, String(v)), remove: (k) => cache.delete(k) }) },
     ContentService: { MimeType: {}, createTextOutput: (text) => ({ setMimeType: () => text }) },
+    DriveApp: {
+      getFolderById: () => ({ createFile: (blob) => { files.push(blob); return { getId: () => String(files.length - 1) }; } }),
+      getFileById: (id) => ({ getBlob: () => files[id] }),
+    },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props.get(k) ?? null, setProperty: (k, v) => props.set(k, v) }) },
     SpreadsheetApp: { openById: () => db, flush() {} },
@@ -64,9 +69,11 @@ export function system({ name = 'ห้องเรียนออนไลน�
       formatDate: (date) => new Date(date.getTime() + 7 * 3600e3).toISOString().slice(0, 19) + '+07:00',
       computeHmacSha256Signature: (value, key) => createHmac('sha256', key).update(value, 'utf8').digest(),
       base64Encode: (bytes) => Buffer.from(bytes).toString('base64'),
+      base64Decode: (text) => Buffer.from(text, 'base64'),
+      newBlob: (bytes, type) => ({ getBytes: () => bytes, getContentType: () => type }),
     },
   });
-  for (const file of ['schema', 'sample', 'db', 'auth', 'roster', 'video', 'usage', 'Code']) {
+  for (const file of ['schema', 'sample', 'db', 'auth', 'roster', 'video', 'lessons', 'content', 'usage', 'Code']) {
     const code = readFileSync(new URL(`../apps-script/${file}.gs`, import.meta.url), 'utf8');
     vm.runInContext(code.replace(/GOOGLE_CLIENT_ID = '.*?'/, `GOOGLE_CLIENT_ID = '${CLIENT_ID}'`), context);
   }
@@ -76,5 +83,5 @@ export function system({ name = 'ห้องเรียนออนไลน�
     return rows.map((r) => Object.fromEntries(header.map((h, i) => [h, r[i]])));
   };
   const call = (req) => JSON.parse(context.doPost({ postData: { contents: JSON.stringify(req) } }));
-  return { sheets, cache, google, run, table, call };
+  return { sheets, cache, files, google, run, table, call };
 }

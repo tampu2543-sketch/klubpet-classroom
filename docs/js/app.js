@@ -4,8 +4,8 @@ const soon = () => el('p', { className: 'panel' }, 'หน้านี้กำ�
 
 const MENUS = {
   student: [
-    ['home', 'หน้าแรก', () => el('section', { className: 'panel wood' }, el('h1', {}, 'สวัสดี ' + (user.nickname || user.name)))],
-    ['lessons', 'บทเรียน', videoPage],
+    ['home', 'หน้าแรก', homePage],
+    ['lessons', 'บทเรียน', lessonsPage],
     ['tests', 'แบบทดสอบ', soon],
   ],
   teacher: [
@@ -87,13 +87,17 @@ function render() {
   if (!user) return;
   closePage();
   const menu = MENUS[user.role];
-  const current = menu.find(([id]) => '#' + id === location.hash) || menu[0];
+  const [page, topicId] = location.hash.slice(1).split('/');
+  const inLesson = page === 'lesson' && topicId; // หน้าเรียนอยู่ใต้เมนูบทเรียน ครูเปิดจากหน้าจัดการเรื่องเรียน
+  const menuId = !inLesson ? page : user.role === 'teacher' ? 'manage' : 'lessons';
+  const current = menu.find(([id]) => id === menuId) || menu[0];
   $('menu').replaceChildren(...menu.map(([id, label], i) => {
     const link = el('a', { href: '#' + id }, el('span', {}, String(i + 1)), label);
     if (id === current[0]) link.setAttribute('aria-current', 'page');
     return link;
   }));
-  $('page').replaceChildren(...(user.role === 'teacher' ? [classPicker(current[1])] : []), current[2]());
+  if (inLesson) $('page').replaceChildren(lessonPage(topicId));
+  else $('page').replaceChildren(...(user.role === 'teacher' ? [classPicker(current[1])] : []), current[2]());
 }
 
 function classPicker(title) {

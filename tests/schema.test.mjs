@@ -13,7 +13,7 @@ test('สร้างครบ 22 แท็บ และไม่แตะแท
   const { sheets, run } = testSystem();
   assert.equal(Object.keys(run('TABLES')).length, 22);
   assert.equal(sheets.size, 22);
-  assert.equal(sheets.get('Settings').rows.length, 2);
+  assert.equal(sheets.get('Settings').rows.length, 3);
 });
 
 test('ทุกแท็บมีข้อมูลตัวอย่าง จำนวนช่องตรงหัวตาราง และชนิดข้อมูลตรงคอลัมน์', () => {

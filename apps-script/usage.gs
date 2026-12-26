@@ -17,9 +17,21 @@ function logAccess(studentId, req) {
 function usage(classId) {
   const ids = new Set(readTable('Enrollments').filter((e) => e.class_id === classId).map((e) => String(e.student_id)));
   const inClass = (row) => ids.has(String(row.student_id));
-  const titles = new Map(readTable('Topics').map((t) => [t.topic_id, t.title]));
+  const topics = sortedTopics();
+  const progress = readTable('Progress');
+  const titles = new Map(topics.map((t) => [t.topic_id, t.title]));
   const videoTitles = new Map(readTable('Videos').map((v) => [v.video_id, titles.get(v.topic_id)]));
   return {
+    lessons: [...ids].flatMap((studentId) => topicStates(topics, progressOf(studentId, progress)).map(({ topic, mine, state }) => ({
+      studentId,
+      topicId: topic.topic_id,
+      title: topic.title,
+      state,
+      opens: (mine && mine.summary_views) || 0,
+      openedAt: mine ? mine.summary_first_at : '',
+      videoStars: (mine && mine.video_stars) || 0,
+      unlockReason: mine ? mine.unlock_reason : '',
+    }))),
     accesses: readTable('AccessLog').filter(inClass).map((a) => ({ studentId: String(a.student_id), at: a.at, device: a.device })),
     videos: readTable('VideoProgress').filter(inClass).map((p) => ({
       studentId: String(p.student_id),

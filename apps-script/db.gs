@@ -20,6 +20,21 @@ function readTable(name) {
   return rows.map((row) => Object.fromEntries(header.map((column, i) => [column, row[i]])));
 }
 
+// เนื้อหาที่ทั้งห้องอ่านซ้ำ จำไว้ 1 นาที ล้างทันทีเมื่อครูบันทึก
+function readCached(name) {
+  const cache = CacheService.getScriptCache();
+  const cached = cache.get('table_' + name);
+  if (cached) return JSON.parse(cached);
+  const rows = readTable(name);
+  cache.put('table_' + name, JSON.stringify(rows), 60);
+  return rows;
+}
+
+function clearCached(...names) {
+  SpreadsheetApp.flush();
+  names.forEach((name) => CacheService.getScriptCache().remove('table_' + name));
+}
+
 // เขียนแถวต่อเนื่องกัน เริ่มที่แถว firstRow ของชีต ต้องเรียกภายใน once หรือ locked
 function writeRows(name, firstRow, rows) {
   const values = rows.map((row) => TABLES[name].map((column) => row[column]));

@@ -81,3 +81,36 @@ const SAMPLE_ROWS = {
     [sampleTime('11:00'), '0003', 'T1', 'status', '', 'not_submitted'],
   ],
 };
+
+// บทเรียนตัวอย่างสำหรับระบบทดลอง ให้ครูเห็นหน้าครบก่อนมีเนื้อหาจริง
+const SAMPLE_LESSONS = [
+  { topicId: 'T0', summary: '', hasVideo: false, videos: [], picture: ['ชิ้นงานก่อนเรียน', '1 โจทย์: ทำให้แมวเดินและพูดทักทาย', '2 ทำเท่าที่ทำได้ตอนนี้', '3 บันทึกเป็นไฟล์ .sb3'] },
+  { topicId: 'T1', summary: '(ตัวอย่าง) อัลกอริทึม คือ ลำดับขั้นตอนการทำงานที่ชัดเจน\nใน Scratch เราเอาบล็อกมาต่อกันเป็นลำดับ แล้วตัวละครจะทำตามจากบนลงล่าง', hasVideo: true,
+    videos: [{ youtubeId: 'EqPC8JtXjMY', durationSec: 25 }, { youtubeId: 'CmLojqShAvA', durationSec: 16 }], picture: ['อัลกอริทึมในชีวิตประจำวัน', '1 บีบยาสีฟัน', '2 แปรงฟันให้ทั่ว', '3 บ้วนปาก'] },
+  { topicId: 'T2', summary: '(ตัวอย่าง) บล็อกเหตุการณ์บอกว่าโปรแกรมจะเริ่มเมื่อไร\nเช่น เมื่อคลิกธงเขียว หรือเมื่อกดปุ่ม', hasVideo: true,
+    videos: [{ youtubeId: 'fQapAci7zao', durationSec: 46 }], picture: ['บล็อกเหตุการณ์', '1 เมื่อคลิกธงเขียว', '2 เมื่อกดปุ่มเว้นวรรค', '3 เมื่อคลิกตัวละคร'] },
+  { topicId: 'T3', summary: '(ตัวอย่าง เรื่องที่ไม่มีวิดีโอ) ทำซ้ำ 10 ครั้ง คือสั่งให้บล็อกข้างในทำงานซ้ำได้หลายรอบ โดยไม่ต้องลากเพิ่ม', hasVideo: false, videos: [], picture: ['การวนซ้ำ', '1 ทำซ้ำ 4 ครั้ง', '2 เดิน 10 ก้าว', '3 หมุน 90 องศา'] },
+];
+
+function fillSampleLessons() {
+  if (!openDb().getName().includes('(ทดลอง)')) throw userError('ใช้ได้เฉพาะระบบทดลอง');
+  const topics = readTable('Topics');
+  for (const { picture, ...lesson } of SAMPLE_LESSONS) {
+    const topic = topics.find((t) => t.topic_id === lesson.topicId);
+    saveTopic({
+      ...lesson,
+      title: topic.title,
+      fullScore: topic.full_score,
+      imageSize: 480,
+      image: topic.image_id ? '' : 'data:image/svg+xml;base64,' + Utilities.base64Encode(samplePicture(picture), Utilities.Charset.UTF_8),
+      confirmed: true,
+    });
+  }
+  return {};
+}
+
+function samplePicture([title, ...lines]) {
+  const text = (value, y, size, color) => '<text x="320" y="' + y + '" font-size="' + size + '" fill="' + color + '" text-anchor="middle" font-family="sans-serif" font-weight="bold">' + value + '</text>';
+  return '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="360" fill="#CFEAFB"/><rect y="310" width="640" height="50" fill="#8B5A2B"/>'
+    + text(title, 70, 36, '#174F85') + lines.map((line, i) => text(line, 145 + i * 55, 26, '#2E2438')).join('') + text('ภาพตัวอย่าง', 344, 22, '#FFF8EA') + '</svg>';
+}

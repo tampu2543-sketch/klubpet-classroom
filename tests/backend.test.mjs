@@ -150,11 +150,24 @@ test('สร้างห้องชื่อและวิชาซ้ำไ�
   assert.equal(table('Classes').length, 2);
 });
 
+const PICTURE = 'data:image/jpeg;base64,' + Buffer.from('picture').toString('base64');
+const CLIP = { youtubeId: 'abcdefghijk', durationSec: 100.6 };
+const CLIP2 = { youtubeId: 'zzzzzzzzzzz', durationSec: 50 };
+
+// ก่อนเรียนไม่มีวิดีโอ ตอน 1 มีหนึ่งคลิป นักเรียนทุกคนผ่านก่อนเรียนแล้ว
 function withVideo() {
   const room = withKids();
-  const saved = room.asTeacher('saveVideo', { topicId: 'T1', youtubeId: 'abcdefghijk', durationSec: 100.6 });
-  assert.equal(saved.ok, true, saved.error);
+  const save = (topicId, data) => {
+    const reply = room.asTeacher('saveTopic', { topicId, title: 'เรื่อง ' + topicId, summary: 'สรุป', imageSize: 480, fullScore: 10, hasVideo: false, videos: [], ...data });
+    assert.equal(reply.ok, true, reply.error);
+    return reply.data;
+  };
+  assert.deepEqual(save('T0', { image: PICTURE }), { published: true, missing: [] });
+  save('T1', { hasVideo: true, videos: [CLIP] });
+  const step = (token, action, topicId, extra) => room.call({ action, token, topicId, requestId: `request-${++requests}`, ...extra });
   const kids = [1, 2].map((n) => room.password(`kid${n}@klubpet.ac.th`, `secret-${n}`).data.token);
+  kids.forEach((token) => { step(token, 'viewSummary', 'T0'); step(token, 'accept', 'T0'); });
+  const states = (token) => room.call({ action: 'lessons', token }).data.map((t) => t.state).join(' ');
   const lesson = (token) => room.call({ action: 'lesson', topicId: 'T1', token }).data;
   const videoId = lesson(kids[0]).videos[0].videoId;
   const state = (maxSec, extra = {}) => ({ lastSec: maxSec, maxSec, views: 1, watchedSec: maxSec, skipAttempts: 0, done: false, ...extra });
@@ -163,7 +176,7 @@ function withVideo() {
   const passed = (sec) => {
     for (const row of room.sheets.get('VideoProgress').rows.slice(1)) row[9] = new Date(Date.now() - sec * 1000 + 7 * 3600e3).toISOString().slice(0, 19) + '+07:00';
   };
-  return { ...room, kids, lesson, videoId, state, watch, passed };
+  return { ...room, save, step, states, kids, lesson, videoId, state, watch, passed };
 }
 
 test('บันทึกการดูแยกรายคน และเปิดใหม่ได้จุดเดิม', () => {
@@ -209,10 +222,10 @@ test('ค่าผิดปกติไม่ทำให้ข้อมูล�
 });
 
 test('เปลี่ยนคลิปแล้วเริ่มนับใหม่ ประวัติเดิมยังอยู่ และนักเรียนเปลี่ยนคลิปเองไม่ได้', () => {
-  const { kids, watch, state, asTeacher, call, lesson, table, videoId } = withVideo();
+  const { kids, watch, state, save, call, lesson, table, videoId } = withVideo();
   watch(kids[0], { state: state(20) });
-  assert.match(call({ action: 'saveVideo', token: kids[0], requestId: 'request-kid', topicId: 'T1', youtubeId: 'hackhackhac', durationSec: 9 }).error, /ครูเท่านั้น/);
-  asTeacher('saveVideo', { topicId: 'T1', youtubeId: 'zzzzzzzzzzz', durationSec: 50 });
+  assert.match(call({ action: 'saveTopic', token: kids[0], requestId: 'request-kid', topicId: 'T1' }).error, /ครูเท่านั้น/);
+  save('T1', { hasVideo: true, videos: [CLIP2] });
   const { videos } = lesson(kids[0]);
   assert.equal(videos.length, 1);
   assert.notEqual(videos[0].videoId, videoId);
@@ -221,11 +234,127 @@ test('เปลี่ยนคลิปแล้วเริ่มนับใ�
   assert.equal(table('VideoProgress')[0].max_sec, 20);
 });
 
-test('เรื่องที่ยังไม่เผยแพร่ นักเรียนไม่เห็นคลิป', () => {
-  const { kids, lesson, sheets, call } = withVideo();
-  sheets.get('Topics').rows[2][10] = false;
-  assert.deepEqual(lesson(kids[0]), { title: '', videos: [] });
-  assert.deepEqual(call({ action: 'lesson', topicId: 'T2', token: kids[0] }).data, { title: '', videos: [] });
+test('เรื่องที่ล็อกหรือเป็นฉบับร่าง นักเรียนเปิดไม่ได้ทุกทาง', () => {
+  const { kids, states, step, save, call, table } = withVideo();
+  save('T2', { hasVideo: true, videos: [CLIP2], image: PICTURE });
+  assert.equal(states(kids[0]), 'done new locked draft draft draft draft draft');
+  for (const topicId of ['T2', 'T3', 'T99']) {
+    for (const action of ['lesson', 'image', 'viewSummary', 'accept']) assert.equal(step(kids[0], action, topicId).ok, false, action + topicId);
+  }
+  const clip = table('Videos').find((v) => v.topic_id === 'T2');
+  assert.match(call({ action: 'watch', token: kids[0], videoId: clip.video_id, batchId: 'batch-locked', state: {}, events: [] }).error, /ยังไม่เปิด/);
+  assert.equal(table('Progress').some((p) => p.topic_id === 'T2'), false);
+});
+
+test('ดูครบทุกคลิปจึงได้ 10 ดาวครั้งเดียว และเปิดเรื่องถัดไป', () => {
+  const { kids, states, save, lesson, watch, state, passed, table } = withVideo();
+  save('T1', { hasVideo: true, videos: [CLIP, CLIP2] });
+  save('T2');
+  const full = (sec, videoId) => watch(kids[0], { videoId, state: state(sec, { done: true }) });
+  const [first, second] = lesson(kids[0]).videos;
+  assert.deepEqual([first.open, second.open, second.youtubeId], [true, false, '']);
+  assert.match(full(50, second.videoId).error, /คลิปก่อนหน้า/);
+  watch(kids[0], {});
+  passed(120);
+  assert.equal(full(100, first.videoId).data.progress.done, true);
+  assert.equal(states(kids[0]).split(' ')[2], 'locked');
+  assert.equal(lesson(kids[0]).videos[1].youtubeId, CLIP2.youtubeId);
+  watch(kids[0], { videoId: second.videoId });
+  passed(120);
+  full(50, second.videoId);
+  full(50, second.videoId);
+  const rows = table('Progress').filter((p) => p.student_id === '1001' && p.topic_id === 'T1');
+  assert.deepEqual(rows.map((p) => p.video_stars), [10]);
+  assert.match(states(kids[0]), /^done done new/);
+  assert.match(states(kids[1]), /^done new locked/);
+  assert.equal(lesson(kids[0]).nextId, 'T2');
+});
+
+test('ครูลบคลิปที่ยังไม่ได้ดูออก คนที่ดูที่เหลือครบแล้วไปต่อได้', () => {
+  const { kids, states, save, lesson, watch, state, passed } = withVideo();
+  save('T1', { hasVideo: true, videos: [CLIP, CLIP2] });
+  watch(kids[0], {});
+  passed(120);
+  watch(kids[0], { state: state(100, { done: true }) });
+  save('T1', { hasVideo: true, videos: [CLIP] });
+  assert.equal(lesson(kids[0]).videoDone, true);
+  assert.match(states(kids[0]), /^done done/);
+});
+
+test('สรุป: นับการเปิดอ่าน เก็บเวลาแรกไว้ และเรื่องไม่มีวิดีโอจบเมื่อกดเข้าใจแล้ว', () => {
+  const { kids, states, save, step, table } = withVideo();
+  save('T1');
+  step(kids[0], 'viewSummary', 'T1');
+  step(kids[0], 'viewSummary', 'T1', { requestId: 'same-request' });
+  step(kids[0], 'viewSummary', 'T1', { requestId: 'same-request' });
+  assert.match(states(kids[0]), /^done learning/);
+  step(kids[0], 'accept', 'T1');
+  assert.match(states(kids[0]), /^done done/);
+  const row = table('Progress').find((p) => p.student_id === '1001' && p.topic_id === 'T1');
+  assert.deepEqual([row.summary_views, row.video_stars, row.missions_done_at], [2, '', '']);
+  assert.match(row.summary_first_at, /\+07:00$/);
+});
+
+test('ปลดล็อกรายคน: ครูเท่านั้น ต้องมีเหตุผล และไม่ถือว่าเรื่องก่อนหน้าจบ', () => {
+  const { kids, states, save, step, asTeacher, table } = withVideo();
+  save('T2');
+  const data = { studentId: '1001', topicId: 'T2', reason: 'ขาดเรียน' };
+  assert.match(step(kids[0], 'unlock', 'T2', data).error, /ครูเท่านั้น/);
+  assert.equal(asTeacher('unlock', { ...data, reason: ' ' }).ok, false);
+  assert.equal(asTeacher('unlock', { ...data, topicId: 'T3' }).ok, false);
+  assert.equal(asTeacher('unlock', { ...data, studentId: '9999' }).ok, false);
+  assert.equal(asTeacher('unlock', data).ok, true);
+  assert.match(states(kids[0]), /^done new new/);
+  assert.match(states(kids[1]), /^done new locked/);
+  const row = table('Progress').find((p) => p.student_id === '1001' && p.topic_id === 'T2');
+  assert.deepEqual([row.unlock_reason, row.accepted_at, row.missions_done_at], ['ขาดเรียน', '', '']);
+  const { lessons } = asTeacher('usage', { classId: 'C1' }).data;
+  assert.equal(lessons.length, 16);
+  assert.equal(lessons.find((l) => l.studentId === '1001' && l.topicId === 'T2').unlockReason, 'ขาดเรียน');
+});
+
+test('เนื้อหาไม่ครบเป็นฉบับร่าง และเก็บประวัติการแก้', () => {
+  const { save, asTeacher, table } = withVideo();
+  assert.deepEqual(save('T2', { hasVideo: true, summary: '' }), { published: false, missing: ['สรุปหรืออินโฟกราฟิก', 'วิดีโอ'] });
+  assert.deepEqual(save('T7'), { published: false, missing: ['ภาพโจทย์'] });
+  assert.equal(table('Topics').find((t) => t.topic_id === 'T7').full_score, 16);
+  assert.ok(table('ContentLog').some((c) => c.topic_id === 'T1' && c.field === 'videos' && c.new_value === CLIP.youtubeId));
+  const count = table('ContentLog').length;
+  save('T7');
+  assert.equal(table('ContentLog').length, count);
+  for (const bad of [{ title: '' }, { summary: '=1+1' }, { imageSize: 999 }, { fullScore: 0 }, { videos: [CLIP, CLIP] }, { videos: [{ youtubeId: 'x', durationSec: 9 }] }, { image: 'data:text/html;base64,AAAA' }]) {
+    assert.equal(asTeacher('saveTopic', { topicId: 'T2', title: 'x', summary: 'x', imageSize: 480, fullScore: 15, hasVideo: false, videos: [], ...bad }).ok, false, JSON.stringify(bad));
+  }
+});
+
+test('เปลี่ยนวิดีโอหลังมีคนเรียนแล้ว ต้องยืนยันก่อน', () => {
+  const { kids, step, save, table, lesson } = withVideo();
+  step(kids[0], 'viewSummary', 'T1');
+  assert.deepEqual(save('T1', { hasVideo: false }), { learners: 1 });
+  assert.equal(table('Topics')[1].has_video, true);
+  save('T1', { hasVideo: true, videos: [CLIP], summary: 'แก้คำ' });
+  assert.equal(lesson(kids[0]).summary, 'แก้คำ');
+  assert.equal(save('T1', { hasVideo: false, confirmed: true }).published, true);
+  assert.equal(table('Topics')[1].has_video, false);
+});
+
+test('ภาพส่งผ่านหลังบ้านให้เฉพาะคนที่เปิดเรื่องนั้นได้', () => {
+  const { kids, step } = withVideo();
+  assert.equal(step(kids[0], 'image', 'T0').data.data, PICTURE);
+  assert.equal(step('no-token', 'image', 'T0').ok, false);
+});
+
+test('บทเรียนตัวอย่างใส่ได้เฉพาะระบบทดลอง และกดซ้ำไม่สร้างภาพเพิ่ม', () => {
+  const { asTeacher, states, kids, files, table } = withVideo();
+  assert.equal(asTeacher('fillSampleLessons').ok, true);
+  const count = files.length;
+  assert.equal(asTeacher('fillSampleLessons').ok, true);
+  assert.equal(files.length, count);
+  assert.equal(states(kids[0]), 'done new locked locked draft draft draft draft');
+  assert.equal(table('Videos').filter((v) => v.active).length, 3);
+  const real = system({ name: 'ห้องเรียนออนไลน์ (จริง) - ฐานข้อมูล' });
+  real.run('createTables(openDb())');
+  assert.throws(() => real.run('fillSampleLessons()'), /เฉพาะระบบทดลอง/);
 });
 
 test('บันทึกการเข้าใช้ทุกครั้งที่นักเรียนล็อกอิน ส่งซ้ำไม่นับเพิ่ม และไม่บันทึกครู', () => {

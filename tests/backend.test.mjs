@@ -21,9 +21,9 @@ function classroom() {
   sys.run('createTables(openDb())');
   const google = (email, extra) => {
     sys.google.claims = claimsFor(email, extra);
-    return sys.call({ action: 'loginGoogle', idToken: 'x' });
+    return sys.call({ action: 'loginGoogle', idToken: 'x', requestId: `request-${++requests}`, device: 'tablet' });
   };
-  const password = (email, pass) => sys.call({ action: 'loginPassword', email, password: pass });
+  const password = (email, pass) => sys.call({ action: 'loginPassword', email, password: pass, requestId: `request-${++requests}` });
   const teacher = google(TEACHER).data.token;
   const asTeacher = (action, data = {}) => sys.call({ action, token: teacher, requestId: `request-${++requests}`, ...data });
   return { ...sys, google, password, asTeacher };
@@ -226,4 +226,33 @@ test('เรื่องที่ยังไม่เผยแพร่ นั�
   sheets.get('Topics').rows[2][10] = false;
   assert.deepEqual(lesson(kids[0]), { title: '', videos: [] });
   assert.deepEqual(call({ action: 'lesson', topicId: 'T2', token: kids[0] }).data, { title: '', videos: [] });
+});
+
+test('บันทึกการเข้าใช้ทุกครั้งที่นักเรียนล็อกอิน ส่งซ้ำไม่นับเพิ่ม และไม่บันทึกครู', () => {
+  const { google, call, table, asTeacher } = withKids();
+  google('kid1@klubpet.ac.th');
+  const again = { action: 'loginPassword', email: 'kid1@klubpet.ac.th', password: 'secret-1', requestId: 'login-same', device: 'hack' };
+  assert.equal(call(again).ok, true);
+  assert.equal(call(again).ok, true);
+  call({ ...again, password: 'wrong', requestId: 'login-wrong' });
+  assert.deepEqual(table('AccessLog').map((a) => [a.student_id, a.device]), [['1001', 'tablet'], ['1001', '']]);
+  assert.match(table('AccessLog')[0].at, /\+07:00$/);
+  assert.equal(asTeacher('usage', { classId: 'C1' }).data.accesses.length, 2);
+  assert.equal(asTeacher('usage', { classId: 'C9' }).data.accesses.length, 0);
+});
+
+test('สรุปการดูให้ครูเท่านั้น', () => {
+  const { kids, watch, state, asTeacher, call } = withVideo();
+  watch(kids[0], { state: state(20) });
+  const { videos } = asTeacher('usage', { classId: 'C1' }).data;
+  assert.deepEqual(videos.map((v) => [v.studentId, v.watchedSec, v.views]), [['1001', 20, 1]]);
+  assert.match(call({ action: 'usage', classId: 'C1', token: kids[0] }).error, /ครูเท่านั้น/);
+});
+
+test('บันทึกเกิน 1,000 แถวได้', () => {
+  const { sheets, google, table } = withKids();
+  const { rows } = sheets.get('AccessLog');
+  while (rows.length < 1000) rows.push(['x', '1001', '', '']);
+  assert.equal(google('kid1@klubpet.ac.th').ok, true);
+  assert.equal(table('AccessLog').length, 1000);
 });

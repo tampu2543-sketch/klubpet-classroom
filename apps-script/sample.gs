@@ -54,7 +54,7 @@ const SAMPLE_ROWS = {
     ['sample-event-2', '0001', 'V1', sampleTime('09:25'), 'skip', 40, 90, 1],
     ['sample-event-3', '0001', 'V1', sampleTime('09:30'), 'end', 120, 120, 1],
   ],
-  AccessLog: [['sample-access-1', '0001', sampleTime('09:00'), 'tablet', true]],
+  AccessLog: [['sample-access-1', '0001', sampleTime('09:00'), 'tablet']],
   Submissions: [
     ['sample-send-0', '0001', 'M0', 1, sampleTime('09:20'), '', '', 'sample0.sb3', 1000],
     ['sample-send-1', '0001', 'M1', 1, sampleTime('09:35'), '', '', '', ''],

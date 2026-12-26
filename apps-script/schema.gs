@@ -19,7 +19,7 @@ const TABLES = {
     'missions_done_at', 'unlocked_at', 'unlock_reason', 'video_stars', 'work_stars', 'bonus_stars'],
   VideoProgress: ['student_id', 'video_id', 'last_sec', 'max_sec', 'views', 'watched_sec', 'skip_attempts', 'first_at', 'done_at', 'last_at'],
   VideoEvents: ['event_id', 'student_id', 'video_id', 'at', 'type', 'from_sec', 'to_sec', 'round'],
-  AccessLog: ['log_id', 'student_id', 'at', 'device', 'in_class'],
+  AccessLog: ['log_id', 'student_id', 'at', 'device'],
 
   Submissions: ['submission_id', 'student_id', 'mission_id', 'version', 'at', 'text', 'file_id', 'file_name', 'file_size'],
   TestAttempts: ['attempt_id', 'student_id', 'test_id', 'attempt_no', 'started_at', 'submitted_at', 'seconds', 'correct', 'total'],
@@ -31,7 +31,7 @@ const TABLES = {
 };
 
 // คอลัมน์ตัวเลขและจริง/เท็จ ที่เหลือเก็บเป็นข้อความ ชีตจะได้ไม่แปลงคำตอบอย่าง 1/2 หรือรหัส 007 เอง
-const VALUE_COLUMNS = ['in_sample', 'active', 'published', 'has_video', 'required', 'counts_e1', 'locked', 'in_class', 'auto_correct', 'teacher_correct',
+const VALUE_COLUMNS = ['in_sample', 'active', 'published', 'has_video', 'required', 'counts_e1', 'locked', 'auto_correct', 'teacher_correct',
   'sort', 'image_size', 'full_score', 'duration_sec', 'version', 'dimension', 'summary_views', 'video_stars', 'work_stars', 'bonus_stars',
   'last_sec', 'max_sec', 'views', 'watched_sec', 'skip_attempts', 'from_sec', 'to_sec', 'round', 'file_size', 'attempt_no', 'seconds', 'correct', 'total',
   'score', 'help_level', 'd1', 'd2', 'd3', 'd4', 'rubric_version'];

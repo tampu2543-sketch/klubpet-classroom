@@ -8,11 +8,13 @@ export const TEACHER = 'teacher@klubpet.ac.th';
 
 function fakeSheet(rows) {
   let columns = 26;
+  let maxRows = 1000;
   const get = (r, c) => rows[r]?.[c] ?? '';
   return {
     rows,
     getMaxColumns: () => columns,
-    getMaxRows: () => 1000,
+    getMaxRows: () => maxRows,
+    insertRowsAfter: (after, count) => { maxRows += count; },
     getLastColumn: () => Math.max(...rows.map((r) => r.length)),
     getLastRow: () => rows.length,
     getDataRange: () => ({ getValues: () => rows.map((r) => [...r]) }),
@@ -27,6 +29,7 @@ function fakeSheet(rows) {
         getValues: () => Array.from({ length: height }, (_, i) => Array.from({ length: width }, (_, j) => get(row - 1 + i, col - 1 + j))),
         setNumberFormat() {},
         setValues(values) {
+          if (row + height - 1 > maxRows) throw new Error('เกินขอบชีต');
           if (values.length !== height || values.some((v) => v.length !== width || v.includes(undefined))) throw new Error('setValues ขนาดหรือค่าไม่ถูกต้อง');
           values.forEach((v, i) => { rows[row - 1 + i] = [...v]; });
           return { setFontWeight() {} };
@@ -63,7 +66,7 @@ export function system({ name = 'ห้องเรียนออนไลน�
       base64Encode: (bytes) => Buffer.from(bytes).toString('base64'),
     },
   });
-  for (const file of ['schema', 'sample', 'db', 'auth', 'roster', 'video', 'Code']) {
+  for (const file of ['schema', 'sample', 'db', 'auth', 'roster', 'video', 'usage', 'Code']) {
     const code = readFileSync(new URL(`../apps-script/${file}.gs`, import.meta.url), 'utf8');
     vm.runInContext(code.replace(/GOOGLE_CLIENT_ID = '.*?'/, `GOOGLE_CLIENT_ID = '${CLIENT_ID}'`), context);
   }

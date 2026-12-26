@@ -12,7 +12,7 @@ const MENUS = {
     ['teacher', 'ภาพรวมห้อง', soon],
     ['grid', 'กรอกคะแนน', soon],
     ['grade', 'ตรวจชิ้นงาน', soon],
-    ['student', 'รายคน', soon],
+    ['student', 'รายคน', usagePage],
     ['export', 'ส่งออกข้อมูล', soon],
     ['manage', 'จัดการเรื่องเรียน', managePage],
     ['students', 'นักเรียนและห้อง', studentsPage],
@@ -35,10 +35,18 @@ function showLogin(message = '') {
   $('login-message').textContent = message;
 }
 
+// ประมาณจากข้อมูลเบราว์เซอร์ แท็บเล็ตหลายรุ่นแจ้งตัวเป็นคอม จึงดูจอสัมผัสด้วย
+function deviceType() {
+  const agent = navigator.userAgent;
+  if (/iPhone|iPod|Android.*Mobile/.test(agent)) return 'phone';
+  if (/iPad|Android/.test(agent) || (/Macintosh|X11; Linux/.test(agent) && navigator.maxTouchPoints > 1)) return 'tablet';
+  return 'computer';
+}
+
 async function login(action, data) {
   $('login-message').textContent = 'กำลังตรวจบัญชี...';
   try {
-    const session = await callApi(action, data);
+    const session = await saveApi(action, { ...data, device: deviceType() });
     sessionStorage.setItem(TOKEN_KEY, session.token);
     await openApp(session.user);
   } catch (err) {

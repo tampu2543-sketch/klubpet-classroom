@@ -23,7 +23,10 @@ function readTable(name) {
 // เขียนแถวต่อเนื่องกัน เริ่มที่แถว firstRow ของชีต ต้องเรียกภายใน once หรือ locked
 function writeRows(name, firstRow, rows) {
   const values = rows.map((row) => TABLES[name].map((column) => row[column]));
-  openDb().getSheetByName(name).getRange(firstRow, 1, values.length, TABLES[name].length).setValues(values);
+  const sheet = openDb().getSheetByName(name);
+  const maxRows = sheet.getMaxRows();
+  if (firstRow + rows.length - 1 > maxRows) sheet.insertRowsAfter(maxRows, rows.length + 1000); // แถวใหม่ได้รูปแบบข้อความตามแถวก่อนหน้า
+  sheet.getRange(firstRow, 1, values.length, TABLES[name].length).setValues(values);
 }
 
 // เขียนทุกแถวกลับ ใช้กับตารางที่แก้หรือเพิ่มแถว ไม่ใช่ลบ

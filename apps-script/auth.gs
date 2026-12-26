@@ -6,29 +6,36 @@ const SESSION_SECONDS = 6 * 60 * 60;
 const MAX_WRONG_PASSWORDS = 5;
 const WRONG_PASSWORD_SECONDS = 10 * 60;
 
-function loginGoogle(idToken) {
-  const email = verifyGoogleToken(idToken);
+function loginGoogle(req) {
+  const email = verifyGoogleToken(req.idToken);
   if (email === teacherEmail()) return startSession({ role: 'teacher', email });
   const student = findStudent(email);
   if (!student) throw userError('ไม่พบอีเมลนี้ในรายชื่อนักเรียน ติดต่อครู');
-  return startSession({ role: 'student', email, studentId: String(student.student_id) });
+  return startStudentSession(student, email, req);
 }
 
 // ทางสำรองของนักเรียนเท่านั้น ครูใช้ปุ่มกูเกิล
-function loginPassword(rawEmail, password) {
-  const email = String(rawEmail).trim().toLowerCase().slice(0, 100);
+function loginPassword(req) {
+  const email = String(req.email).trim().toLowerCase().slice(0, 100);
   const cache = CacheService.getScriptCache();
   const wrongKey = 'wrong_' + email;
   const wrong = Number(cache.get(wrongKey));
   if (wrong >= MAX_WRONG_PASSWORDS) throw userError('ใส่รหัสผิดหลายครั้ง รอ 10 นาทีแล้วลองใหม่ หรือบอกคุณครู');
 
   const student = email.endsWith('@' + SCHOOL_DOMAIN) && findStudent(email);
-  if (!student || !student.password_hash || hashPassword(password, student.password_salt) !== student.password_hash) {
+  if (!student || !student.password_hash || hashPassword(req.password, student.password_salt) !== student.password_hash) {
     cache.put(wrongKey, String(wrong + 1), WRONG_PASSWORD_SECONDS);
     throw userError('อีเมลหรือรหัสผ่านไม่ถูกต้อง');
   }
   cache.remove(wrongKey);
-  return startSession({ role: 'student', email, studentId: String(student.student_id) });
+  return startStudentSession(student, email, req);
+}
+
+// นับการเข้าใช้หนึ่งครั้งต่อหนึ่งล็อกอิน เน็ตสะดุดแล้วส่งซ้ำไม่นับเพิ่ม
+function startStudentSession(student, email, req) {
+  const studentId = String(student.student_id);
+  logAccess(studentId, req);
+  return startSession({ role: 'student', email, studentId });
 }
 
 function teacherEmail() {

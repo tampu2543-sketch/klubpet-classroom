@@ -2,8 +2,8 @@
 
 const PUBLIC_ACTIONS = {
   ping: () => ({ ready: true }),
-  loginGoogle: (req) => loginGoogle(req.idToken),
-  loginPassword: (req) => loginPassword(req.email, req.password),
+  loginGoogle: (req) => loginGoogle(req),
+  loginPassword: (req) => loginPassword(req),
 };
 
 const USER_ACTIONS = {
@@ -18,6 +18,7 @@ const TEACHER_ACTIONS = {
   createClass: (req) => once(req.requestId, () => createClass(req)),
   importStudents: (req) => once(req.requestId, () => importStudents(req)),
   resetPassword: (req) => once(req.requestId, () => resetPassword(req)),
+  usage: (req) => usage(req.classId),
   saveVideo: (req) => once(req.requestId, () => saveVideo(req)),
 };
 

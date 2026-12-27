@@ -35,7 +35,7 @@ function videoPlayer(video, onDone, onEnd) {
 
   const target = el('div');
   const playButton = el('button', { className: 'btn btn-pink', type: 'button', disabled: true, onclick: () => (playing ? player.pauseVideo() : player.playVideo()) }, 'เล่น');
-  const backButton = el('button', { className: 'btn', type: 'button', disabled: true, onclick: () => moveTo(Math.max(0, state.lastSec - 10)) }, 'ถอยหลัง 10 วินาที');
+  const backButton = el('button', { className: 'btn', type: 'button', disabled: true, onclick: () => moveTo(Math.max(0, state.lastSec - 10)) }, 'ถอย 10 วิ');
   const fullButton = el('button', { className: 'btn', type: 'button', onclick: toggleFull }, 'เต็มจอ');
   const slider = el('input', { type: 'range', min: 0, max: video.durationSec, step: 1, disabled: true, onchange: () => moveTo(Number(slider.value)) });
   slider.setAttribute('aria-label', 'ตำแหน่งในวิดีโอ');

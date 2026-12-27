@@ -164,8 +164,12 @@ function lessonPage(topicId) {
         return button;
       })),
       { summary: summaryStep, video: videoStep, mission: missionStep }[name]());
-    window.scrollTo({ top: 0 });
+    if (name === 'video') showPlayer();
+    else window.scrollTo({ top: 0 });
   }
+
+  // จอเตี้ยก็เห็นวิดีโอพร้อมปุ่มเล่นทันที
+  const showPlayer = () => page.querySelector('.video')?.scrollIntoView();
 
   function summaryStep() {
     if (!teacher) {
@@ -199,6 +203,7 @@ function lessonPage(topicId) {
       if (!page.isConnected) return;
       closePage();
       box.replaceWith(videoStep(lesson.videos[index]));
+      showPlayer();
     }
 
     box.append(

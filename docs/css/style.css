@@ -293,8 +293,12 @@ form[tabindex]:focus, .panel[tabindex]:focus { outline: none; } /* โฟกั�
   [data-role=student] .nav a .icon { border: 0; background: none; color: inherit; }
 }
 
-/* ปุ่มเล่นต้องเห็นพร้อมวิดีโอโดยไม่ต้องเลื่อนหน้า */
-[data-role=student] .video:not(:fullscreen, .full) .screen { width: min(100%, max(360px, (100vh - 480px) * 16 / 9)); justify-self: center; }
+/* วิดีโอและปุ่มเล่นพอดีกับความสูงจอ ปุ่มอยู่แถวเดียว ยูทูบกำหนดให้ตัวเล่นสูงอย่างน้อย 200px (ไม่รวมขอบ) */
+.video { padding: 10px; scroll-margin-top: 6px; }
+.video:not(:fullscreen, .full) .screen { width: min(100%, (100vh - 160px) * 16 / 9); width: min(100%, (100dvh - 160px) * 16 / 9); min-height: 206px; justify-self: center; }
+.video:not(:fullscreen, .full) .controls input[type=range] { flex: 1 1 calc(100% - 130px); width: auto; }
+.video:not(:fullscreen, .full) .time { order: -1; margin: 0; }
+.video:not(:fullscreen, .full) .controls .btn { padding: 8px 12px; }
 
 @media (max-width: 759px) {
   .login-brand { padding: 14px; gap: 4px; }

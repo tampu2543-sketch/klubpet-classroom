@@ -16,8 +16,12 @@ function star() {
   return holder;
 }
 
-// ดาวเด้งครั้งเดียวเมื่อทำเสร็จ
-const cheer = () => el('span', { className: 'cheer' }, star(), star(), star());
+// เครื่องหมายถูกเด้งครั้งเดียวเมื่อทำเสร็จ ไม่ใช้ดาว เพราะดาวคือดาวที่ได้จริง
+function cheer() {
+  const box = el('span', { className: 'cheer' }, '✓', ...Array.from({ length: 8 }, () => el('i')));
+  box.setAttribute('aria-hidden', 'true');
+  return box;
+}
 
 function bar(part, total) {
   const fill = el('span');
@@ -160,8 +164,12 @@ function lessonPage(topicId) {
         return button;
       })),
       { summary: summaryStep, video: videoStep, mission: missionStep }[name]());
-    window.scrollTo({ top: 0 });
+    if (name === 'video') showPlayer();
+    else window.scrollTo({ top: 0 });
   }
+
+  // จอเตี้ยก็เห็นวิดีโอพร้อมปุ่มเล่นทันที
+  const showPlayer = () => page.querySelector('.video')?.scrollIntoView();
 
   function summaryStep() {
     if (!teacher) {
@@ -195,6 +203,7 @@ function lessonPage(topicId) {
       if (!page.isConnected) return;
       closePage();
       box.replaceWith(videoStep(lesson.videos[index]));
+      showPlayer();
     }
 
     box.append(
@@ -207,7 +216,7 @@ function lessonPage(topicId) {
         say(note, 'ok', last ? 'เก่งมาก ดูครบแล้ว ได้ 10 ดาว' : 'ดูจบแล้ว ไปคลิปต่อไปได้เลย');
         if (last) note.before(cheer());
         next.scrollIntoView({ block: 'center' });
-      }),
+      }, () => { note.textContent = ''; }),
       el('div', { className: 'row' }, next, note));
     return box;
   }

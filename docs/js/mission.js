@@ -18,6 +18,12 @@ function draftOf(id, times) {
   };
 }
 
+// ส่งไม่ถึงเพราะเน็ต บอกให้รู้ว่าของที่ทำไว้ไม่หาย
+const sendWork = (action, data, kept) => callApi(action, data).catch((err) => {
+  if (err.retry) err.message = `ยังส่งไม่ได้ แต่${kept}ยังอยู่\nตรวจอินเทอร์เน็ต แล้วกดส่งอีกครั้ง`;
+  throw err;
+});
+
 function missionStage(lesson, onLatest) {
   const footer = el('div', { className: 'panel stack', tabIndex: -1 });
 
@@ -59,6 +65,8 @@ function missionStage(lesson, onLatest) {
     ...lesson.missions.map((mission, i) => card(mission, i)), footer);
 }
 
+const sendLabel = ({ type, sent }) => (sent.length ? 'ส่งฉบับใหม่' : type === 'short' || type === 'choice' ? 'ส่งคำตอบ' : 'ส่งงาน');
+
 function missionCard(mission, title, justSent, afterSend) {
   const { sent } = mission;
   const answered = mission.type === 'choice' && sent.length > 0;
@@ -66,7 +74,7 @@ function missionCard(mission, title, justSent, afterSend) {
   const form = { choice: choiceForm, short: shortForm, image: fileForm, sb3: fileForm }[mission.type](mission, draft.saved?.value);
   const message = el('p', { className: 'message', role: 'status' });
   if (justSent) say(message, 'ok', 'เยี่ยมมาก ส่งถึงคุณครูแล้ว');
-  const button = el('button', { className: sent.length ? 'btn' : 'btn btn-pink', disabled: user.role === 'teacher' }, sent.length ? 'ส่งฉบับใหม่' : mission.type === 'short' || mission.type === 'choice' ? 'ส่งคำตอบ' : 'ส่งงาน');
+  const button = el('button', { className: sent.length ? 'btn' : 'btn btn-pink', disabled: user.role === 'teacher' }, sendLabel(mission));
   let requestId = draft.saved?.requestId || crypto.randomUUID(); // ส่งของเดิมซ้ำใช้รหัสเดิม หลังบ้านจะไม่บันทึกซ้ำ
 
   const onsubmit = (event) => {
@@ -79,7 +87,7 @@ function missionCard(mission, title, justSent, afterSend) {
       try {
         const work = await form.read();
         await wait(Math.random() * 1000); // ทั้งห้องกดพร้อมกัน จึงสุ่มเวลาส่ง
-        latest = await callApi('submit', { ...work, missionId: mission.missionId, requestId });
+        latest = await sendWork('submit', { ...work, missionId: mission.missionId, requestId }, work.file ? 'ไฟล์' : 'คำตอบ');
       } finally {
         window.removeEventListener('beforeunload', warn);
         form.box.inert = false;
@@ -154,8 +162,8 @@ function shortForm(mission, saved = '') {
 }
 
 // ไม่กรองชนิด .sb3 ในช่องเลือกไฟล์ เพราะมือถือบางรุ่นไม่รู้จักนามสกุลนี้และจะเลือกไฟล์ไม่ได้
-function fileForm({ type }) {
-  const image = type === 'image';
+function fileForm(mission) {
+  const image = mission.type === 'image';
   let work = null; // ไฟล์ที่ตรวจแล้ว ตรวจตั้งแต่ตอนเลือก จะได้รู้ทันทีว่าเลือกผิด
   const text = el('span', {}, image ? 'ถ่ายรูปหรือเลือกรูป' : 'เลือกไฟล์ .sb3');
   const note = el('p', { className: 'message', role: 'status' });
@@ -169,7 +177,7 @@ function fileForm({ type }) {
     try {
       const { fileName, file: content } = await mine;
       if (work !== mine) return; // เลือกไฟล์อื่นไปแล้ว
-      say(note, 'ok', 'เลือกแล้ว: ' + fileName);
+      say(note, 'next', `เลือกแล้ว: ${fileName}\nกดปุ่ม "${sendLabel(mission)}" ต่อ`);
       text.textContent = image ? 'เปลี่ยนรูป' : 'เปลี่ยนไฟล์';
       if (image) Object.assign(preview, { src: 'data:image/jpeg;base64,' + content, hidden: false });
     } catch (err) {

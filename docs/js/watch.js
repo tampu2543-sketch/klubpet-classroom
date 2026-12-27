@@ -77,3 +77,20 @@ function createWatch(state, addEvent) {
     },
   };
 }
+
+// คลิปสั้น (Shorts) วนกลับไปต้นเองโดยยูทูบไม่แจ้งว่าจบ เทียบกับตำแหน่งจริงของตัวเล่นครั้งก่อน
+// การเลื่อนเองไม่ใช่การวน จึงไม่เทียบจนกว่าตัวเล่นจะไปถึงจุดที่สั่ง
+function createLoopCheck(duration) {
+  let previous = 0;
+  let target = null;
+  return {
+    seek(sec, time) { target = { sec, until: time + PULL_BACK_MS }; },
+    tick(sec, time) {
+      if (target && Math.abs(sec - target.sec) > SEEK_SLACK_SEC && time < target.until) return false;
+      const looped = !target && sec < 2 && previous >= duration - END_SLACK_SEC;
+      target = null;
+      previous = sec;
+      return looped;
+    },
+  };
+}

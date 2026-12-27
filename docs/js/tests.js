@@ -81,7 +81,7 @@ function quizView(test, { title, questions }, page) {
       draft.clear();
       if (!page.isConnected) return;
       closePage();
-      page.replaceChildren(el('section', { className: 'panel stack' }, el('h2', {}, title), el('p', { className: 'got' }, star(), PRAISE), testButtons({ ...test, attempts: test.attempts + 1 }, page), el('div', {}, backToTests())));
+      page.replaceChildren(el('section', { className: 'panel stack' }, el('h2', {}, title), cheer(), el('p', { className: 'got' }, PRAISE), testButtons({ ...test, attempts: test.attempts + 1 }, page), el('div', {}, backToTests())));
       window.scrollTo(0, 0);
     });
   };

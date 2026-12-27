@@ -26,7 +26,7 @@ function missionStage(lesson, onLatest) {
     const sentWork = missions.some((m) => m.main && m.sent.length);
     const left = missions.filter((m) => m.required && !m.sent.length).length;
     footer.replaceChildren(
-      done ? el('h3', {}, 'เรียนเรื่องนี้จบแล้ว') : '',
+      done ? el('h3', {}, 'เก่งมาก เรียนเรื่องนี้จบแล้ว') : '',
       hasVideo && videoDone ? el('p', { className: 'got' }, star(), 'ดูวิดีโอครบแล้ว ได้ 10 ดาว') : '',
       workStars !== '' ? el('p', { className: 'got' }, star(), `คุณครูตรวจงานแล้ว ได้ ${workStars} ดาว${bonusStars ? ` และดาวโบนัส ${bonusStars} ดาว` : ''}`)
         : sentWork ? el('p', { className: 'got' }, kind === 'pretest_work' ? 'ส่งงานแล้ว' : 'ส่งงานแล้ว รอตรวจ') : '',
@@ -45,6 +45,7 @@ function missionStage(lesson, onLatest) {
       if (index < 0) box.remove();
       else box.replaceWith(next);
       drawFooter();
+      if (finished) footer.prepend(cheer());
       const show = finished && mission.type !== 'choice' ? footer : next; // เลือกตอบให้เห็นผลรายข้อก่อน
       show.focus({ preventScroll: true });
       show.scrollIntoView({ block: show === footer ? 'center' : 'start' });
@@ -64,7 +65,7 @@ function missionCard(mission, title, justSent, afterSend) {
   const draft = draftOf(mission.missionId, sent.length);
   const form = { choice: choiceForm, short: shortForm, image: fileForm, sb3: fileForm }[mission.type](mission, draft.saved?.value);
   const message = el('p', { className: 'message', role: 'status' });
-  if (justSent) say(message, 'ok', 'ส่งถึงคุณครูแล้ว');
+  if (justSent) say(message, 'ok', 'เยี่ยมมาก ส่งถึงคุณครูแล้ว');
   const button = el('button', { className: sent.length ? 'btn' : 'btn btn-pink', disabled: user.role === 'teacher' }, sent.length ? 'ส่งฉบับใหม่' : mission.type === 'short' || mission.type === 'choice' ? 'ส่งคำตอบ' : 'ส่งงาน');
   let requestId = draft.saved?.requestId || crypto.randomUUID(); // ส่งของเดิมซ้ำใช้รหัสเดิม หลังบ้านจะไม่บันทึกซ้ำ
 

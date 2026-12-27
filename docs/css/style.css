@@ -247,6 +247,11 @@ summary { cursor: pointer; font-weight: 600; min-height: 44px; align-content: ce
 @keyframes turn { to { transform: rotate(360deg); } }
 
 /* ดาวเมื่อทำเสร็จ */
+.cheer { display: flex; gap: 6px; }
+.cheer .star { width: 44px; height: 44px; animation: pop .5s cubic-bezier(.3, 1.6, .6, 1) both; }
+.cheer .star:nth-child(2) { animation-delay: .2s; }
+.cheer .star:nth-child(3) { animation-delay: .4s; }
+@keyframes pop { from { transform: scale(0) rotate(-40deg); opacity: 0; } }
 
 /* ข้อที่ยังไม่ได้ตอบ */
 .blank { border: 2px dashed var(--pink-dark); }

@@ -16,6 +16,9 @@ function star() {
   return holder;
 }
 
+// ดาวเด้งครั้งเดียวเมื่อทำเสร็จ
+const cheer = () => el('span', { className: 'cheer' }, star(), star(), star());
+
 function bar(part, total) {
   const fill = el('span');
   fill.style.width = `${total ? Math.min(100, (part / total) * 100) : 0}%`;
@@ -201,7 +204,8 @@ function lessonPage(topicId) {
       }, `วิดีโอ ${i + 1} · ${clock(v.durationSec)} · ${v === clip ? 'กำลังดู' : v.progress.done ? 'ดูจบแล้ว' : v.open ? 'ยังไม่จบ' : 'ล็อกอยู่'}`))),
       videoPlayer(clip, () => {
         next.disabled = false;
-        say(note, 'ok', last ? 'ดูครบแล้ว ได้ 10 ดาว' : 'ดูจบแล้ว ไปคลิปต่อไปได้เลย');
+        say(note, 'ok', last ? 'เก่งมาก ดูครบแล้ว ได้ 10 ดาว' : 'ดูจบแล้ว ไปคลิปต่อไปได้เลย');
+        if (last) note.before(cheer());
         next.scrollIntoView({ block: 'center' });
       }),
       el('div', { className: 'row' }, next, note));

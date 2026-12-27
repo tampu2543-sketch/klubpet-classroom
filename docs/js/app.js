@@ -1,6 +1,5 @@
 // ล็อกอิน เมนู และการเปลี่ยนหน้า สิทธิ์จริงตรวจที่หลังบ้านทุกคำขอ หน้านี้แค่เลือกว่าจะแสดงอะไร
 
-
 const MENUS = {
   student: [
     ['home', 'หน้าแรก', homePage],
@@ -29,6 +28,8 @@ function showLogin(message = '') {
   closePage();
   user = null;
   roster = { classes: [], students: [] };
+  lastReplies.clear();
+  $('opening').hidden = true;
   sessionStorage.removeItem(TOKEN_KEY);
   $('page').replaceChildren();
   $('app').hidden = true;
@@ -49,15 +50,16 @@ async function login(action, data) {
   try {
     const session = await saveApi(action, { ...data, device: deviceType() });
     sessionStorage.setItem(TOKEN_KEY, session.token);
-    await openApp(session.user);
+    openApp(session.user);
   } catch (err) {
     showLogin(err.message);
   }
 }
 
-async function openApp(profile) {
+function openApp({ roster: list, ...profile }) {
   user = profile;
-  if (user.role === 'teacher') await loadRoster();
+  if (list) setRoster(list);
+  $('opening').hidden = true;
   $('login').hidden = true;
   $('app').hidden = false;
   $('login-message').textContent = '';
@@ -67,8 +69,8 @@ async function openApp(profile) {
   render();
 }
 
-async function loadRoster() {
-  roster = await callApi('roster');
+function setRoster(list) {
+  roster = list;
   if (!roster.classes.some((c) => c.classId === classId)) classId = roster.classes[0]?.classId || '';
 }
 

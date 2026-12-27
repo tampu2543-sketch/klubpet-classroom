@@ -54,6 +54,13 @@ function missionList(topic, submissions) {
   });
 }
 
+// ตอบกลับด้วยหน้าเรียนล่าสุด หน้าเว็บจะได้ไม่ต้องเรียกอีกครั้ง
+function submitAndShow(req, user) {
+  submit(req, user);
+  forgetTables();
+  return lesson(readCached('Missions').find((m) => m.mission_id === req.missionId).topic_id, user);
+}
+
 function submit(req, user) {
   if (user.role !== 'student') throw userError('ส่งงานได้เฉพาะนักเรียน');
   checkRequestId(req.requestId);
@@ -92,6 +99,7 @@ function saveTogether(item) {
   }
   try {
     if (isSaved()) return {};
+    forgetTables();
     const keys = [...new Set(readCached('Enrollments').map((e) => 'pending_' + e.student_id))];
     const items = [item, ...Object.values(cache.getAll(keys)).map((text) => JSON.parse(text)).filter((other) => idOf(other) !== id)];
     const ofKind = (kind) => items.filter((i) => i.kind === kind);
@@ -125,9 +133,9 @@ function writeSubmissions(items) {
     added.push(item);
   }
   if (added.length) {
+    const progress = readTable('Progress');
     appendAnswers(added);
     appendRows('Submissions', added.map((i) => i.row));
-    const progress = readTable('Progress');
     const now = isoAt(Date.now());
     for (const { row, topicId } of added.filter((i) => allRequiredSent(i.topicId, new Set(sentBy(i.row.student_id))))) {
       const mine = findOrAdd(progress, 'Progress', row.student_id, topicId);
@@ -159,7 +167,7 @@ function checkAnswers(req, mission, studentId) {
 function saveWorkFile(req, user, mission) {
   const kind = FILE_KINDS[mission.type];
   const content = String(req.file || '');
-  const name = String(req.fileName || '').replace(/^[=+@-]+/, '').slice(-100);
+  const name = String(req.fileName || '').slice(-100).replace(/^[=+@-]+/, '');
   if (content.length > MAX_FILE) throw userError('ไฟล์ใหญ่เกิน 10 MB');
   if (!content.startsWith(kind.start) || (mission.type === 'sb3' && !/\.sb3$/i.test(name))) throw userError(kind.error);
 

@@ -78,8 +78,10 @@ test('รายชื่อที่ส่งให้หน้าครูไ�
 test('ส่งคำขอนำเข้าเดิมซ้ำ ได้ผลเดิมและไม่มีแถวซ้ำ', () => {
   const { asTeacher, table } = withKids();
   const req = { requestId: 'request-same', rows: [kid(3)], inSample: false };
-  assert.deepEqual(asTeacher('importStudents', req).data, { added: ['1003'], updated: 0 });
-  assert.deepEqual(asTeacher('importStudents', req).data, { added: ['1003'], updated: 0 });
+  for (let i = 0; i < 2; i++) {
+    const { roster, ...result } = asTeacher('importStudents', req).data;
+    assert.deepEqual([result, roster.students.length], [{ added: ['1003'], updated: 0 }, 3]);
+  }
   assert.equal(table('Students').length, 3);
   assert.equal(table('Students')[2].in_sample, false);
 });
@@ -88,7 +90,7 @@ test('นำเข้าคนเดิม: แก้ชื่อได้ แ�
   const { asTeacher, table, password } = withKids([kid(2), kid(1)]);
   assert.deepEqual(table('Students').map((s) => [s.student_id, s.research_code]), [['1001', 'S01'], ['1002', 'S02']]);
   const reply = asTeacher('importStudents', { rows: [kid(1, { name: 'ชื่อใหม่', password: 'other-pass' }), kid(0)], inSample: false });
-  assert.deepEqual(reply.data, { added: ['1000'], updated: 1 });
+  assert.deepEqual([reply.data.added, reply.data.updated], [['1000'], 1]);
   assert.deepEqual(table('Students').map((s) => [s.student_id, s.research_code, s.name, s.in_sample]),
     [['1001', 'S01', 'ชื่อใหม่', true], ['1002', 'S02', 'เด็ก 2', true], ['1000', 'S03', 'เด็ก 0', false]]);
   assert.equal(password('kid1@klubpet.ac.th', 'secret-1').ok, true);
@@ -100,7 +102,7 @@ test('มีแถวผิดแม้แถวเดียว ไม่บั�
   const bad = [
     [{ email: 'a@gmail.com' }, /@klubpet/], [{ email: 'kid1@klubpet.ac.th' }, /คนอื่นใช้แล้ว/], [{ email: TEACHER }, /คนอื่นใช้แล้ว/],
     [{ className: 'ป.9/9' }, /ไม่พบห้อง/], [{ name: '' }, /ยังไม่ได้ใส่ชื่อ/], [{ name: '=1+1' }, /เครื่องหมาย/], [{ studentId: 'ก1' }, /รหัสประจำตัว/],
-    [{ studentId: '1004' }, /ซ้ำ/], [{ password: '123' }, /รหัสผ่าน/],
+    [{ studentId: '1004' }, /ซ้ำ/], [{ password: '123' }, /คนที่ 2: รหัสผ่านต้องยาว/],
   ];
   for (const [extra, message] of bad) {
     assert.match(asTeacher('importStudents', { rows: [kid(4), kid(5, extra)] }).error, message);
@@ -280,6 +282,29 @@ test('ภาพส่งผ่านหลังบ้านให้เฉพ�
   const { kids, step } = withVideo();
   assert.equal(step(kids[0], 'image', 'T0').data.data, PICTURE);
   assert.equal(step('no-token', 'image', 'T0').ok, false);
+});
+
+test('หลายภาพต่อเรื่อง: เพิ่ม เรียง ลบ และเปิดได้เฉพาะภาพของเรื่องนั้น', () => {
+  const { kids, step, save, asTeacher, lesson, files, table } = withVideo();
+  const NEW = PICTURE.replace('jpeg', 'png');
+  const [task] = step(kids[0], 'lesson', 'T0').data.imageIds;
+  save('T1', { images: [PICTURE, NEW] });
+  const [a, b] = lesson(kids[0]).imageIds;
+  assert.equal(step(kids[0], 'image', 'T1', { imageId: b }).data.data, NEW);
+  assert.equal(step(kids[0], 'image', 'T1').data.data, PICTURE); // หน้าเว็บรุ่นเดิม
+  assert.match(step(kids[0], 'image', 'T1', { imageId: task }).error, /ไม่พบภาพ/);
+  const count = files.length;
+  save('T1', { images: [b, a] });
+  assert.deepEqual([...lesson(kids[0]).imageIds], [b, a]);
+  assert.equal(files.length, count);
+  save('T1'); // ไม่ส่งภาพมา ภาพเดิมอยู่ครบ
+  save('T1', { images: [b] });
+  assert.deepEqual([...lesson(kids[0]).imageIds], [b]);
+  assert.match(step(kids[0], 'image', 'T1', { imageId: a }).error, /ไม่พบภาพ/);
+  const base = { topicId: 'T1', title: 'x', summary: 'x', imageSize: 480, fullScore: 10, hasVideo: false, videos: [], confirmed: true };
+  for (const images of [[task], ['x'], [null], Array(11).fill(PICTURE)]) assert.equal(asTeacher('saveTopic', { ...base, images }).ok, false);
+  assert.equal(table('Topics')[1].image_id, b);
+  assert.equal(save('T0', { images: [] }).published, false); // โจทย์ต้องมีภาพ
 });
 
 test('บทเรียนตัวอย่างใส่ได้เฉพาะระบบทดลอง และกดซ้ำไม่สร้างภาพเพิ่ม', () => {

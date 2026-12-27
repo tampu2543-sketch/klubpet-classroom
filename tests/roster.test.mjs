@@ -1,0 +1,83 @@
+// ทดสอบปุ่มแก้ไข ซ่อน และนำออก และการอ่านชีตครั้งเดียวต่อคำขอ
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { kid, SB3, withKids, withVideo } from './room.mjs';
+
+test('แก้ชื่อห้อง ซ่อน และแสดงอีกครั้ง ข้อมูลในห้องไม่เปลี่ยน', () => {
+  const { asTeacher, password, table } = withKids();
+  const save = (data) => asTeacher('saveClass', { classId: 'C1', name: 'ป.4/1', subject: 'วิทยาการคำนวณ', active: true, ...data });
+  assert.equal(save({ name: 'ป.4/9' }).data.roster.classes[0].name, 'ป.4/9');
+  const before = JSON.stringify([table('Students'), table('Enrollments')]);
+  const { roster } = save({ active: false }).data;
+  assert.deepEqual([roster.classes.length, roster.hiddenClasses[0].name], [0, 'ป.4/1']);
+  assert.deepEqual(password('kid1@klubpet.ac.th', 'secret-1').data.user.classes, []);
+  assert.match(asTeacher('createClass', { name: 'ป.4/1', subject: 'วิทยาการคำนวณ' }).error, /ซ่อนอยู่/);
+  assert.equal(save().data.roster.classes.length, 1);
+  assert.equal(JSON.stringify([table('Students'), table('Enrollments')]), before);
+  asTeacher('createClass', { name: 'ป.4/2', subject: 'วิทยาการคำนวณ' });
+  assert.match(save({ name: 'ป.4/2' }).error, /ชื่อนี้แล้ว/);
+  for (const bad of [{ classId: 'C9' }, { name: '' }, { active: 'x' }]) assert.equal(save(bad).ok, false);
+});
+
+test('แก้ข้อมูลนักเรียน: รหัสวิจัยและรหัสผ่านไม่เปลี่ยน อีเมลซ้ำไม่ได้ และเก็บประวัติกลุ่มตัวอย่าง', () => {
+  const { asTeacher, google, password, table } = withKids();
+  const [old] = table('Students');
+  const save = (data) => asTeacher('saveStudent', { studentId: '1001', name: 'ชื่อใหม่', nickname: '', email: 'new@klubpet.ac.th', inSample: false, ...data });
+  assert.equal(save().ok, true);
+  const [now, other] = table('Students');
+  assert.deepEqual(now, { ...old, name: 'ชื่อใหม่', email: 'new@klubpet.ac.th', in_sample: false });
+  assert.equal(other.name, 'เด็ก 2');
+  assert.deepEqual(table('ContentLog').map((l) => [l.topic_id, l.field, l.old_value, l.new_value]), [['1001', 'in_sample', 'true', 'false']]);
+  assert.equal(google('new@klubpet.ac.th').ok, true);
+  assert.equal(google('kid1@klubpet.ac.th').ok, false);
+  assert.equal(password('new@klubpet.ac.th', 'secret-1').ok, true);
+  for (const bad of [{ email: 'kid2@klubpet.ac.th' }, { email: 'a@gmail.com' }, { name: '' }, { studentId: '9' }, { inSample: undefined }]) assert.equal(save(bad).ok, false, JSON.stringify(bad));
+});
+
+test('นำออกจากห้อง: งานและบัญชียังอยู่ คนอื่นไม่หาย และนำเข้าใหม่แล้วกลับมาพร้อมข้อมูลเดิม', () => {
+  const room = withVideo();
+  const before = JSON.stringify(['Students', 'Submissions', 'Progress'].map(room.table));
+  const requestId = 'request-leave-1';
+  for (let i = 0; i < 2; i++) assert.equal(room.asTeacher('leaveClass', { classId: 'C1', studentId: '1001', requestId }).ok, true);
+  assert.deepEqual(room.table('Enrollments').map((e) => e.student_id), ['1002']);
+  assert.equal(JSON.stringify(['Students', 'Submissions', 'Progress'].map(room.table)), before);
+  assert.deepEqual(room.asTeacher('overview', { classId: 'C1' }).data.students.map((s) => s.studentId), ['1002']);
+  assert.equal(room.asTeacher('leaveClass', { classId: 'C1', studentId: '1001' }).ok, false);
+  room.asTeacher('importStudents', { rows: [kid(1)], inSample: false });
+  assert.equal(room.asTeacher('scores', { classId: 'C1', topicId: 'T0' }).data.students.find((s) => s.studentId === '1001').versions.length, 1);
+  assert.equal(room.table('Students').length, 2);
+});
+
+test('นักเรียนใช้ปุ่มของครูไม่ได้', () => {
+  const room = withVideo();
+  for (const action of ['saveClass', 'saveStudent', 'leaveClass']) assert.match(room.step(room.kids[0], action, '', { classId: 'C1', studentId: '1002' }).error, /ครูเท่านั้น/);
+});
+
+test('นักเรียนที่ปิดบัญชีในชีตไม่ทำให้หน้าภาพรวมเปิดไม่ได้', () => {
+  const room = withKids();
+  room.sheets.get('Students').rows[1][8] = false;
+  assert.deepEqual(room.asTeacher('overview', { classId: 'C1' }).data.students.map((s) => s.studentId), ['1002']);
+});
+
+test('หนึ่งคำขออ่านชีตครั้งเดียว ถ้าเกินโควตาอ่านทีละแท็บได้ผลเหมือนกัน', () => {
+  const room = withVideo();
+  const pages = () => [
+    ...[['overview', { classId: 'C1' }], ['scores', { classId: 'C1', topicId: 'T0' }], ['studentWork', { studentId: '1001' }], ['roster'], ['topics'], ['exportData', { classId: '' }]].map(([action, data]) => room.asTeacher(action, data)),
+    ...['lessons', 'lesson', 'tests'].map((action) => room.call({ action, topicId: 'T0', token: room.kids[0] })),
+  ];
+  room.hooks.reads = 0;
+  room.asTeacher('overview', { classId: 'C1' });
+  assert.equal(room.hooks.reads, 1);
+  const fast = JSON.stringify(pages());
+  room.hooks.sheetsBusy = true;
+  room.run('batchFailed = false');
+  assert.equal(JSON.stringify(pages()), fast);
+  assert.equal(room.run('batchFailed'), true);
+});
+
+test('ส่งงานแล้วได้หน้าเรียนล่าสุดกลับมาเลย ตรงกับที่เปิดใหม่', () => {
+  const room = withVideo();
+  const reply = room.send(room.kids[0], room.missionOf('T0'), SB3);
+  assert.equal(reply.data.missions[0].sent.length, 2);
+  assert.deepEqual(reply.data, room.call({ action: 'lesson', topicId: 'T0', token: room.kids[0] }).data);
+});

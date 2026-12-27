@@ -96,7 +96,8 @@ function lesson(topicId, user) {
     sort: topic.sort,
     title: topic.title,
     summary: topic.summary,
-    imageId: topic.image_id,
+    imageIds: imageIds(topic),
+    imageId: imageIds(topic)[0] || '', // หน้าเว็บรุ่นเดิมใช้ภาพเดียว
     imageSize: topic.image_size,
     hasVideo: topic.has_video === true,
     opened: !!mine && mine.summary_first_at !== '',
@@ -153,6 +154,12 @@ function viewSummary(req, user) {
 
 function accept(req, user) {
   return studentStep(req, user, (row, now) => { row.accepted_at = row.accepted_at || now; });
+}
+
+// ตอบกลับด้วยหน้าเรียนล่าสุด หน้าเว็บจะได้ไม่ต้องเรียกอีกครั้ง
+function acceptAndShow(req, user) {
+  accept(req, user);
+  return lesson(req.topicId, user);
 }
 
 function studentStep(req, user, change) {

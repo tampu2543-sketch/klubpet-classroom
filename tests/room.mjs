@@ -47,7 +47,8 @@ export function withVideo() {
   const save = (topicId, data) => {
     const reply = room.asTeacher('saveTopic', { topicId, title: 'เรื่อง ' + topicId, summary: 'สรุป', imageSize: 480, fullScore: 10, hasVideo: false, videos: [], ...data });
     assert.equal(reply.ok, true, reply.error);
-    return reply.data;
+    const { topics, ...result } = reply.data;
+    return result;
   };
   assert.deepEqual(save('T0', { image: PICTURE }), { published: true, missing: [] });
   save('T1', { hasVideo: true, videos: [CLIP] });

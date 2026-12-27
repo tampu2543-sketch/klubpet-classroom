@@ -114,7 +114,7 @@ function fillSampleLessons() {
       title: topic.title,
       fullScore: topic.full_score,
       imageSize: 480,
-      image: topic.image_id ? '' : 'data:image/svg+xml;base64,' + Utilities.base64Encode(samplePicture(picture), Utilities.Charset.UTF_8),
+      images: topic.image_id ? undefined : ['data:image/svg+xml;base64,' + Utilities.base64Encode(samplePicture(picture), Utilities.Charset.UTF_8)],
       confirmed: true,
     });
   }

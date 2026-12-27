@@ -10,6 +10,7 @@ function roster() {
   const enrollments = readTable('Enrollments');
   const students = readTable('Students').filter((s) => s.active === true).map((s) => ({
     studentId: String(s.student_id),
+    username: username(s.student_id).toUpperCase(),
     name: s.name,
     nickname: s.nickname,
     email: s.email,
@@ -74,11 +75,12 @@ function emailOwners(students) {
   return new Map([...students.map((s) => [String(s.email).toLowerCase(), String(s.student_id)]), [teacherEmail(), 'teacher']]);
 }
 
-function checkPerson(raw, studentId, emailOwner) {
+// ไม่ใส่อีเมลมา ใช้อีเมลเดิม ถ้ายังไม่มีใช้อีเมลโรงเรียนที่จะได้ในอนาคต
+function checkPerson(raw, studentId, emailOwner, oldEmail) {
   const person = {
     name: cleanText(raw.name, 'ชื่อ'),
     nickname: raw.nickname ? cleanText(raw.nickname, 'ชื่อเล่น') : '',
-    email: cleanText(raw.email, 'อีเมล').toLowerCase(),
+    email: cleanText(raw.email || oldEmail || username(studentId) + '@' + SCHOOL_DOMAIN, 'อีเมล').toLowerCase(),
   };
   if (!/^[\w.+-]+@[\w.-]+$/.test(person.email) || !person.email.endsWith('@' + SCHOOL_DOMAIN)) throw userError('ต้องใช้อีเมล @' + SCHOOL_DOMAIN);
   if ((emailOwner.get(person.email) || studentId) !== studentId) throw userError('อีเมลนี้มีคนอื่นใช้แล้ว');
@@ -131,7 +133,7 @@ function checkImport(rawRows, students, classes) {
       const studentId = cleanText(raw.studentId, 'รหัสประจำตัว');
       const row = {
         studentId,
-        ...checkPerson(raw, studentId, emailOwner),
+        ...checkPerson(raw, studentId, emailOwner, (students.find((s) => String(s.student_id) === studentId) || {}).email),
         password: checkPassword(raw.password),
         classIds: classes.filter((c) => c.name === String(raw.className).trim()).map((c) => c.class_id),
       };
@@ -158,7 +160,7 @@ function resetPassword(req) {
   writeTable('Students', students);
   const cache = CacheService.getScriptCache();
   cache.put('reset_' + student.student_id, String(Date.now()), SESSION_SECONDS);
-  cache.remove('wrong_' + String(student.email).toLowerCase());
+  cache.remove('wrong_' + username(student.student_id));
   return {};
 }
 

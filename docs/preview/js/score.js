@@ -1,0 +1,276 @@
+// หน้าครู: กรอกคะแนนทั้งห้อง และตรวจชิ้นงานทีละคน ใช้ข้อมูลชุดเดียวกับหน้ารายคน
+
+const HELP_LEVELS = [['', 'ยังไม่ระบุ'], [0, '0 ทำเอง'], [1, '1 แนะนำเล็กน้อย'], [2, '2 แนะนำใกล้ชิด'], [3, '3 ช่วยแล้วยังทำไม่ได้']];
+const LEVEL_NAMES = ['ปรับปรุง', 'พอใช้', 'ดี', 'ดีมาก'];
+const PASS_PERCENT = 80;
+const PASS_RUBRIC = 13;
+const mean = (numbers) => sum(numbers) / numbers.length;
+const starsFor = (score, full) => Math.max(5, Math.round((score / full) * 10));
+const classStudents = () => roster.students.filter((s) => s.classIds.includes(classId));
+const workName = (topic) => (isTask(topic) ? topic.title : `ตอน ${topic.sort} ${topic.kind === 'worksheet' ? 'ใบงาน' : 'ชิ้นงานฝึกปฏิบัติ'}: ${topic.title}`);
+
+// ช่องเลือกงาน เปลี่ยนแล้วไปที่อยู่ใหม่ ปุ่มย้อนกลับจึงใช้ได้
+function topicPicker(page, topics, topicId) {
+  const select = el('select', { onchange: () => { location.hash = `#${page}/${select.value}`; } }, ...topics.map((t) => el('option', { value: t.topicId }, workName(t))));
+  select.value = topicId;
+  select.setAttribute('aria-label', 'เลือกงาน');
+  return select;
+}
+
+const lastTopic = { grid: 'T1', grade: 'T2' }; // กลับมาหน้าเดิมแล้วอยู่ที่งานเดิม
+
+function scorePage(name, draw) {
+  const [page, topicId, studentId] = location.hash.slice(1).split('/');
+  if (page === name && topicId) lastTopic[name] = topicId;
+  if (!classStudents().length) return el('p', { className: 'panel' }, 'ยังไม่มีนักเรียนในห้องนี้');
+  return loadPage(async (box) => {
+    const data = await callApi('scores', { classId, topicId: lastTopic[name] });
+    if (!box.isConnected) return;
+    const rows = new Map(data.students.map((s) => [s.studentId, s]));
+    const students = classStudents().map((s) => ({ ...rows.get(s.studentId), name: s.name, nickname: s.nickname }));
+    draw(box, data, students, studentId);
+  });
+}
+
+// ---------- กรอกคะแนนทั้งห้อง ----------
+const gridPage = () => scorePage('grid', (box, { topics, fullScore }, students) => {
+  const topicId = lastTopic.grid;
+  const paper = topics.find((t) => t.topicId === topicId).kind === 'worksheet';
+  const counter = el('span', { className: 'pill p-now' });
+  const average = el('span', { className: 'pill p-ok' });
+  const status = el('b', { role: 'status' });
+  let pending = new Map();
+  let saving = false;
+  let failed = '';
+  let timer;
+
+  // หน้านี้ไม่เปิดชิ้นงาน แก้ตัวเลขของคนที่ตรวจแล้วจึงยังผูกกับฉบับเดิมที่ครูตรวจ
+  const versionIds = new Map(students.map((s) => [s.studentId, isGraded(s) ? s.gradedId : lastVersion(s)?.submissionId || '']));
+
+  const rows = students.map((s, i) => {
+    const input = el('input', { value: s.status === 'not_submitted' ? '' : String(s.score), inputMode: 'numeric', autocomplete: 'off', maxLength: 3 });
+    const stars = el('small');
+    const skip = el('button', { type: 'button', className: 'pill', onclick: () => {
+      if (s.score !== '' && !confirm(`${s.name} มีคะแนน ${s.score} แล้ว เปลี่ยนเป็นไม่ส่งไหม`)) return;
+      s.status = s.status ? '' : 'not_submitted';
+      s.score = '';
+      s.bad = false;
+      input.value = '';
+      input.classList.remove('bad');
+      queue(s);
+    } }, 'ไม่ส่ง');
+    input.setAttribute('aria-label', `คะแนนของ ${s.name}`);
+    input.addEventListener('input', () => {
+      const text = input.value.trim();
+      s.bad = text !== '' && !(/^\d+$/.test(text) && Number(text) <= fullScore);
+      input.classList.toggle('bad', s.bad);
+      if (s.bad) { pending.delete(s.studentId); show(); return; }
+      s.score = text === '' ? '' : Number(text);
+      s.status = '';
+      queue(s);
+    });
+    input.addEventListener('keydown', (e) => {
+      const move = { Enter: 1, ArrowDown: 1, ArrowUp: -1 }[e.key];
+      if (!move) return;
+      e.preventDefault();
+      rows[i + move]?.input.select();
+      rows[i + move]?.input.focus();
+    });
+    const draw = () => {
+      skip.classList.toggle('p-lock', !!s.status);
+      skip.classList.toggle('p-todo', !s.status);
+      skip.setAttribute('aria-pressed', !!s.status);
+      stars.textContent = s.stars === '' ? (!paper && !s.versions.length ? 'ยังไม่ส่ง' : '') : `${s.stars} ดาว`;
+    };
+    return { s, input, draw, row: el('div', { className: 'score-row' }, el('span', {}, String(i + 1)), el('span', {}, s.name), input, paper ? skip : '', stars) };
+  });
+
+  function show() {
+    rows.forEach((r) => r.draw());
+    const scores = students.map((s) => s.score).filter((v) => v !== '');
+    const missing = students.filter((s) => s.status).length;
+    counter.textContent = `กรอกแล้ว ${scores.length}/${students.length} คน${missing ? ` · ไม่ส่ง ${missing}` : ''}`;
+    average.textContent = scores.length ? `เฉลี่ย ${mean(scores).toFixed(1)} / ${fullScore}` : 'ยังไม่มีคะแนน';
+    status.className = failed || students.some((s) => s.bad) ? 'message' : '';
+    status.textContent = students.some((s) => s.bad) ? `ช่องสีแดงยังไม่บันทึก ต้องเป็นเลข 0 ถึง ${fullScore}`
+      : failed ? `ยังไม่ได้บันทึก: ${failed}` : saving || pending.size ? 'กำลังบันทึก...' : 'บันทึกครบแล้ว';
+    retry.hidden = !failed;
+  }
+
+  function queue(s) {
+    pending.set(s.studentId, { studentId: s.studentId, submissionId: versionIds.get(s.studentId), score: s.score, status: s.status });
+    clearTimeout(timer);
+    timer = setTimeout(flush, 1200);
+    show();
+  }
+
+  async function flush() {
+    clearTimeout(timer);
+    if (saving || !pending.size) return;
+    const batch = pending;
+    pending = new Map();
+    saving = true;
+    failed = '';
+    show();
+    try {
+      const { stars } = await saveApi('saveScores', { topicId, rows: [...batch.values()] });
+      students.forEach((s) => { if (s.studentId in stars) s.stars = stars[s.studentId]; });
+    } catch (err) {
+      failed = err.message;
+      pending = new Map([...batch, ...pending]);
+      if (!box.isConnected) alert(`คะแนน ${pending.size} คนยังไม่ได้บันทึก (${failed}) เปิดหน้ากรอกคะแนนแล้วกรอกใหม่`);
+    }
+    saving = false;
+    show();
+    if (!failed) flush();
+  }
+
+  const warn = (e) => { if (saving || pending.size) e.preventDefault(); };
+  window.addEventListener('beforeunload', warn);
+  const retry = el('button', { className: 'btn', type: 'button', onclick: flush }, 'ลองบันทึกอีกครั้ง');
+  leavePage = () => { window.removeEventListener('beforeunload', warn); flush(); };
+
+  const half = Math.ceil(rows.length / 2);
+  box.replaceChildren(el('section', { className: 'panel stack' },
+    el('div', { className: 'row spread' }, topicPicker('grid', topics.filter((t) => !isTask(t)), topicId), el('div', {}, counter, ' ', average)),
+    el('p', { className: 'muted' }, 'พิมพ์คะแนนแล้วกด Enter เพื่อไปคนถัดไป (ลูกศรขึ้นลงก็ได้) · ช่องว่าง = ยังไม่ตรวจ · 0 = ได้ศูนย์'),
+    el('div', { className: 'row' }, status, retry),
+    el('div', { className: 'score-columns' }, el('div', {}, ...rows.slice(0, half).map((r) => r.row)), el('div', {}, ...rows.slice(half).map((r) => r.row)))));
+  show();
+});
+
+// ---------- ตรวจชิ้นงานทีละคน ----------
+const lastVersion = (s) => s.versions.at(-1);
+const isGraded = (s) => s.score !== '' || s.levels.length > 0;
+const isWaiting = (s) => s.versions.length > 0 && (!isGraded(s) || s.gradedId !== lastVersion(s).submissionId);
+
+function choiceButtons(labels, selected, pick) {
+  const box = el('div', { className: 'choices', role: 'group' });
+  const buttons = labels.map(([value, text]) => el('button', { type: 'button', onclick: () => { mark(value); pick(value); } }, text));
+  const mark = (value) => buttons.forEach((b, i) => {
+    b.classList.toggle('on', labels[i][0] === value);
+    b.setAttribute('aria-pressed', labels[i][0] === value);
+  });
+  mark(selected);
+  box.append(...buttons);
+  return box;
+}
+
+const gradePage = () => scorePage('grade', (box, { topics, fullScore, rubric, rubricVersion }, students, wantedId) => {
+  const topicId = lastTopic.grade;
+  const topic = topics.find((t) => t.topicId === topicId);
+  const pretest = topic.kind === 'pretest_work';
+  const project = topic.kind === 'project';
+  const total = (s) => (rubric.length ? sum(s.levels) : s.score);
+  const left = el('span', { className: 'pill p-now' });
+  const average = el('span', { className: 'pill p-ok' });
+  const list = el('div', { className: 'panel student-list' });
+  const detail = el('div', { className: 'panel stack' });
+  let current = students.find((s) => s.studentId === wantedId) || students.find(isWaiting) || students[0];
+  let dirty = false;
+
+  function showList() {
+    const graded = students.filter(isGraded);
+    left.textContent = `รอตรวจ ${students.filter(isWaiting).length} · ตรวจแล้ว ${graded.length}/${students.length} คน`;
+    const points = graded.length ? mean(graded.map(total)) : 0;
+    const percent = (points / fullScore) * 100;
+    average.textContent = !graded.length ? 'ยังไม่มีคะแนน'
+      : project ? `เฉลี่ยร้อยละ ${percent.toFixed(2)} · ${percent >= PASS_PERCENT ? 'ถึง' : 'ยังไม่ถึง'}เกณฑ์ ${PASS_PERCENT} (เฉพาะคนที่ตรวจแล้ว)`
+        : `เฉลี่ย ${points.toFixed(1)} / ${fullScore}`;
+    list.replaceChildren(...students.map((s, i) => {
+      const state = isGraded(s) ? [`${isWaiting(s) ? 'ฉบับใหม่ · ' : ''}${total(s)}/${fullScore}${pretest || s.stars === '' ? '' : ` · ${s.stars} ดาว`}`, isWaiting(s) ? 'p-now' : 'p-ok']
+        : isWaiting(s) ? ['รอตรวจ', 'p-now'] : ['ยังไม่ส่ง', 'p-todo'];
+      return el('button', { type: 'button', className: 'student' + (s === current ? ' on' : ''), onclick: () => go(s) }, `${i + 1} ${s.nickname || s.name}`, pill(state));
+    }));
+  }
+
+  function go(student) {
+    if (dirty && !confirm('คะแนนของคนนี้ยังไม่ได้บันทึก ไปคนอื่นเลยไหม')) return;
+    dirty = false;
+    current = student;
+    showList();
+    showDetail();
+  }
+
+  function nextWaiting() {
+    const start = students.indexOf(current) + 1;
+    return [...students.slice(start), ...students.slice(0, start - 1)].find(isWaiting);
+  }
+
+  function showDetail(note = '') {
+    const s = current;
+    const message = el('p', { className: 'message', role: 'status' }, note);
+    const skip = el('button', { className: 'btn', type: 'button', onclick: () => { const next = nextWaiting(); if (next) go(next); else message.textContent = 'ไม่มีคนอื่นที่รอตรวจแล้ว'; } }, 'ข้ามไปก่อน');
+    const heading = el('div', {}, el('h2', {}, s.name), el('small', {}, s.versions.length ? `ส่งแล้ว ${s.versions.length} ฉบับ` : 'ยังไม่ส่งงาน'));
+    if (!s.versions.length) {
+      detail.replaceChildren(heading, isGraded(s) ? el('p', {}, `มีคะแนนจากหน้ากรอกคะแนนแล้ว ${total(s)}/${fullScore}`) : '',
+        el('p', {}, 'ให้คะแนนได้เมื่อนักเรียนส่งงานแล้ว'), el('div', { className: 'row' }, skip), message);
+      return;
+    }
+
+    const shownId = lastVersion(s).submissionId; // ฉบับที่ครูเห็นอยู่ คะแนนผูกกับฉบับนี้
+    const draft = { score: s.score, levels: rubric.map((_, i) => s.levels[i] || 0), bonus: s.bonus, helpLevel: s.helpLevel };
+    const result = el('p', { className: 'result' });
+    const save = el('button', { className: 'btn btn-pink', type: 'button' }, 'บันทึกและคนถัดไป');
+    const ready = () => (rubric.length ? !draft.levels.includes(0) : draft.score !== '');
+    const refresh = () => {
+      save.disabled = !ready();
+      const points = rubric.length ? sum(draft.levels) : draft.score;
+      result.textContent = !ready() ? (rubric.length ? 'ให้คะแนนให้ครบทั้ง 4 ด้าน' : 'เลือกคะแนน')
+        : [`รวม ${points}/${fullScore}`, ...(project ? [`ร้อยละ ${((points / fullScore) * 100).toFixed(2)}`, points >= PASS_RUBRIC ? 'ผ่าน' : 'ยังไม่ผ่าน', `คะแนนเก็บ ${((points / fullScore) * 20).toFixed(2)}/20`] : []),
+          ...(pretest ? [] : [`${starsFor(points, fullScore)} ดาว`])].join(' · ');
+    };
+    const pick = (change) => (value) => { change(value); dirty = true; refresh(); };
+
+    const area = rubric.length
+      ? el('div', { className: 'dimensions' }, ...rubric.map((d, i) => {
+        const describe = (n) => (n ? d.levels[n - 1] : 'เลือกระดับ 1 ถึง 4');
+        const text = el('small', {}, describe(draft.levels[i]));
+        return el('div', { className: 'question stack' }, el('b', {}, `${i + 1} ${d.title}`), text,
+          choiceButtons(LEVEL_NAMES.map((name, n) => [n + 1, `${n + 1} ${name}`]), draft.levels[i], pick((n) => { draft.levels[i] = n; text.textContent = describe(n); })));
+      }))
+      : choiceButtons(Array.from({ length: fullScore + 1 }, (_, n) => [n, String(n)]), draft.score, pick((n) => { draft.score = n; }));
+    const memo = el('textarea', { rows: 2, maxLength: 500, value: s.note, placeholder: 'เช่น ต้องช่วยแนะนำตอนแก้บล็อกวนซ้ำ', oninput: () => { dirty = true; } });
+
+    save.onclick = () => busy(save, message, 'กำลังบันทึก...', async () => {
+      const row = { studentId: s.studentId, submissionId: shownId, helpLevel: draft.helpLevel, note: memo.value.trim(), ...(rubric.length ? { levels: draft.levels } : { score: draft.score }), ...(pretest ? {} : { bonus: draft.bonus }) };
+      const { stars, versions } = await saveApi('saveScores', { topicId, rubricVersion, rows: [row] });
+      Object.assign(s, { ...row, stars: stars[s.studentId] ?? '', gradedId: shownId, versions: versions[s.studentId] });
+      const newer = isWaiting(s) ? ' นักเรียนส่งฉบับใหม่เข้ามาระหว่างตรวจ คะแนนนี้เป็นของฉบับที่ครูเห็น' : '';
+      if (s !== current) { showList(); return; } // ครูเปลี่ยนไปดูคนอื่นระหว่างบันทึก
+      dirty = false;
+      current = nextWaiting() || s;
+      showList();
+      showDetail(current === s ? `บันทึกคะแนนของ ${s.name} แล้ว${newer || ' ไม่มีคนอื่นที่รอตรวจ'}` : `บันทึกคะแนนของ ${s.name} แล้ว${newer}`);
+    });
+
+    detail.replaceChildren(
+      heading,
+      el('div', { className: 'row' }, ...[...s.versions].reverse().map((v, i) => (v.hasFile
+        ? downloadButton(v, s.studentId, i === 0 ? `ดาวน์โหลดฉบับล่าสุด (ฉบับที่ ${v.version})` : `ฉบับที่ ${v.version}`, i === 0 ? 'btn-blue' : '')
+        : el('small', {}, `ฉบับที่ ${v.version} ไม่มีไฟล์ (ข้อมูลตัวอย่าง)`)))),
+      area, result,
+      pretest ? '' : el('div', {}, el('b', {}, 'ดาวโบนัสจากครู (สูงสุด 1 ดาวต่องาน)'), choiceButtons([[0, 'ไม่ให้'], [1, 'ให้ 1 ดาว']], draft.bonus, pick((n) => { draft.bonus = n; }))),
+      el('div', {}, el('b', {}, 'ระดับความช่วยเหลือ'), choiceButtons(HELP_LEVELS, draft.helpLevel, pick((n) => { draft.helpLevel = n; }))),
+      el('label', {}, 'บันทึกการสังเกตของครู (ไม่บังคับ)', memo),
+      el('div', { className: 'row spread' }, skip, save), message);
+    refresh();
+  }
+
+  box.replaceChildren(
+    el('section', { className: 'panel row spread' }, topicPicker('grade', topics.filter((t) => t.kind !== 'worksheet'), topicId), el('div', {}, left, ' ', average)),
+    el('div', { className: 'grade' }, list, detail));
+  showList();
+  showDetail();
+});
+
+function downloadButton({ submissionId, fileName }, studentId, text, color = '') {
+  const message = el('small', { className: 'message', role: 'status' });
+  const button = el('button', { className: 'btn ' + color, type: 'button', onclick: () => busy(button, message, 'กำลังโหลด...', async () => {
+    const { data } = await callApi('submissionFile', { submissionId });
+    const url = URL.createObjectURL(await (await fetch(data)).blob());
+    el('a', { href: url, download: `${studentId}-${fileName}` }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }) }, text);
+  return el('span', {}, button, message);
+}

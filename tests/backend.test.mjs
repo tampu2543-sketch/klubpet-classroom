@@ -140,6 +140,20 @@ test('ส่งชุดเดิมซ้ำ ยอดและเหตุก�
   assert.deepEqual([row.max_sec, row.watched_sec, row.skip_attempts, row.last_sec], [20, 20, 2, 5]);
 });
 
+test('คำขอสองอันของคนเดียวกันมาชนกัน อันที่เขียนทีหลังไม่ลบสถานะดูจบ', () => {
+  const { kids, watch, state, passed, table, hooks } = withVideo();
+  watch(kids[0], { state: state(20) });
+  passed(200);
+  hooks.beforeWait = () => {
+    hooks.beforeWait = null;
+    watch(kids[0], { state: state(100, { done: true }) }); // เขียนเสร็จระหว่างที่อีกคำขออ่านชีตแล้วแต่ยังไม่ได้ล็อก
+  };
+  assert.equal(watch(kids[0], { state: state(60) }).data.progress.done, true);
+  const [row] = table('VideoProgress');
+  assert.notEqual(row.done_at, '');
+  assert.deepEqual([row.max_sec, row.watched_sec], [100, 100]);
+});
+
 test('อ้างว่าดูจบเร็วกว่าเวลาจริงไม่ได้ แต่ดูครบเวลาแล้วจบได้', () => {
   const { kids, watch, state, passed, table } = withVideo();
   const all = { state: state(100, { done: true }) };

@@ -14,12 +14,14 @@ function table(headers, rows) {
     el('tbody', {}, ...rows.map((cells) => el('tr', {}, ...cells.map((c) => el('td', {}, c)))))));
 }
 
-// ปิดปุ่มระหว่างรอ และแสดงข้อผิดพลาดในช่องข้อความ
+const savedNote = (text) => el('span', { className: 'saved' }, '✓ ' + text);
+
+// ปิดปุ่มระหว่างรอ และแสดงผลหรือข้อผิดพลาดในช่องข้อความ
 async function busy(button, message, text, work) {
   button.disabled = true;
   message.textContent = text;
   try {
-    message.textContent = (await work()) || '';
+    message.replaceChildren((await work()) || '');
   } catch (err) {
     message.textContent = err.message;
   }

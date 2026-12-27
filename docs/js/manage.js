@@ -11,19 +11,20 @@ let editing = 'T1'; // จำเรื่องที่แก้ล่าสุ
 function managePage() {
   return loadPage(async (page) => {
     let topics = await callApi('topics');
-    const show = (topicId, latest = topics) => {
+    const show = (topicId, latest = topics, note = '') => {
       if (!page.isConnected) return;
       topics = latest;
       closePage();
+      unsaved = () => false;
       editing = topicId;
       const total = sum(topics.filter((t) => !isTask(t)).map((t) => t.fullScore));
       const list = el('section', { className: 'panel stack' }, el('h3', {}, UNIT_TITLE),
         el('small', {}, 'เรียนตามลำดับ เรื่องถัดไปเปิดเมื่อเรื่องก่อนหน้าจบ'),
-        ...topics.map((t) => el('button', { type: 'button', className: 'topic-row' + (t.topicId === topicId ? ' on' : ''), onclick: () => show(t.topicId) },
+        ...topics.map((t) => el('button', { type: 'button', className: 'topic-row' + (t.topicId === topicId ? ' on' : ''), onclick: () => { if (canLeave()) show(t.topicId); } },
           el('span', {}, `${badge(t)} ${t.title}`), pill(t.published ? ['เผยแพร่แล้ว', 'p-ok'] : ['ฉบับร่าง', 'p-todo']))),
         el('p', { className: total === E1_FULL ? 'muted' : 'message' }, `คะแนนเต็มตอน 1–6 รวม ${total}${total === E1_FULL ? '' : ` (ควรรวมได้ ${E1_FULL})`}`),
         ...(ENV === 'test' ? [sampleButton(show), loadTestButton()] : []));
-      page.replaceChildren(el('div', { className: 'manage' }, list, topicEditor(topics.find((t) => t.topicId === topicId), show)));
+      page.replaceChildren(el('div', { className: 'manage' }, list, topicEditor(topics.find((t) => t.topicId === topicId), show, note)));
     };
     show(editing);
   });
@@ -38,7 +39,7 @@ function sampleButton(show) {
   return el('div', { className: 'rule stack' }, el('small', {}, 'เฉพาะระบบทดลอง: ใส่สรุป ภาพ คลิป และภารกิจตัวอย่างในชิ้นงานก่อนเรียนและตอน 1–3 แทนของเดิม'), button, message);
 }
 
-function topicEditor(topic, show) {
+function topicEditor(topic, show, note) {
   const task = isTask(topic);
   const title = el('input', { value: topic.title, required: true, maxLength: 100 });
   const summary = el('textarea', { value: topic.summary, rows: 4, maxLength: 1000 });
@@ -51,12 +52,13 @@ function topicEditor(topic, show) {
   const missions = missionEditor(topic, () => changed());
   const pictures = imageEditor(topic, size, () => changed());
   const scratch = el('input', { value: topic.scratch ? scratchUrl(topic.scratch) : '', placeholder: 'เว้นว่างได้', maxLength: 200 });
-  const message = el('p', { className: 'message', role: 'status' });
+  const message = el('p', { className: 'message', role: 'status' }, note);
   const save = el('button', { className: 'btn btn-pink' }, 'บันทึก');
   let confirmed = false;
 
   function changed() {
     confirmed = false;
+    unsaved = () => true;
     save.textContent = 'บันทึก';
     message.textContent = 'มีการแก้ที่ยังไม่ได้บันทึก';
     clips.box.hidden = hasVideo.value === 'no';
@@ -75,7 +77,7 @@ function topicEditor(topic, show) {
         save.textContent = 'ยืนยันการเปลี่ยน';
         return `มีนักเรียนเรียนหรือส่งงานเรื่องนี้แล้ว ${reply.learners} คน ถ้าเปลี่ยนวิดีโอหรือภารกิจ นักเรียนจะได้เรียนไม่เหมือนกัน งานและคำตอบเดิมยังเก็บไว้ กดยืนยันถ้าต้องการเปลี่ยน`;
       }
-      show(topic.topicId, reply.topics);
+      show(topic.topicId, reply.topics, savedNote(reply.published ? 'บันทึกแล้ว นักเรียนเห็นทันที' : `บันทึกแล้ว แต่ยังเป็นฉบับร่าง ขาด${reply.missing.join('และ')}`));
     });
   }
 
@@ -90,7 +92,7 @@ function topicEditor(topic, show) {
     el('small', {}, `เด็กจะเห็นตัวอย่างและปุ่มเปิดในหน้าส่งงาน โปรเจกต์ต้องกด Share ก่อน และเด็กเปิดดูโค้ดข้างในได้ จึงไม่ควรใส่ชิ้นงานที่เป็นเฉลย ถ้าอยากให้เริ่มจากหน้าเปล่า ใส่ ${scratchUrl('editor')}`),
     missions.box,
     topic.published ? '' : el('p', { className: 'rule' }, `ฉบับร่าง นักเรียนยังไม่เห็น เมื่อบันทึก${task ? 'ภาพโจทย์' : 'สรุปหรือภาพ'}และวิดีโอครบแล้ว จะเผยแพร่ให้เอง`),
-    message, el('div', { className: 'row' }, save, linkButton('#lesson/' + topic.topicId, 'ดูหน้าที่นักเรียนเห็น', '')));
+    el('div', { className: 'save-bar' }, el('div', { className: 'row' }, save, linkButton('#lesson/' + topic.topicId, 'ดูหน้าที่นักเรียนเห็น', '')), message));
 }
 
 // แถวของรายการที่เลื่อนลำดับและลบได้ ใช้กับคลิปและภาพ

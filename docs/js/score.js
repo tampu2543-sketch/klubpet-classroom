@@ -10,20 +10,27 @@ const classStudents = () => roster.students.filter((s) => s.classIds.includes(cl
 const workName = (topic) => (isTask(topic) ? topic.title : `ตอน ${topic.sort} ${topic.kind === 'worksheet' ? 'ใบงาน' : 'ชิ้นงานฝึกปฏิบัติ'}: ${topic.title}`);
 
 // ช่องเลือกงาน เปลี่ยนแล้วไปที่อยู่ใหม่ ปุ่มย้อนกลับจึงใช้ได้
-function topicPicker(page, topics, topicId) {
-  const select = el('select', { onchange: () => { location.hash = `#${page}/${select.value}`; } }, ...topics.map((t) => el('option', { value: t.topicId }, workName(t))));
+function topicPicker(page, topics, topicId, note = () => '') {
+  const select = el('select', { onchange: () => {
+    if (canLeave()) location.hash = `#${page}/${select.value}`;
+    else select.value = topicId;
+  } }, ...topics.map((t) => el('option', { value: t.topicId }, workName(t) + note(t))));
   select.value = topicId;
   select.setAttribute('aria-label', 'เลือกงาน');
   return select;
 }
 
 const lastTopic = { grid: 'T1', grade: 'T2' }; // กลับมาหน้าเดิมแล้วอยู่ที่งานเดิม
+let scoreSaves = Promise.resolve(); // คะแนนที่หน้ากรอกกำลังบันทึก รอให้เสร็จก่อนอ่านใหม่ ไม่อย่างนั้นจะเห็นค่าเก่า
+
+const noStudents = () => el('div', { className: 'panel stack' }, el('p', {}, 'ยังไม่มีนักเรียนในห้องนี้'), el('div', {}, linkButton('#students', 'ไปเพิ่มนักเรียน')));
 
 function scorePage(name, draw) {
   const [page, topicId, studentId] = location.hash.slice(1).split('/');
   if (page === name && topicId) lastTopic[name] = topicId;
-  if (!classStudents().length) return el('p', { className: 'panel' }, 'ยังไม่มีนักเรียนในห้องนี้');
+  if (!classStudents().length) return noStudents();
   return loadPage(async (box) => {
+    await scoreSaves;
     const data = await callApi('scores', { classId, topicId: lastTopic[name] });
     if (!box.isConnected) return;
     const rows = new Map(data.students.map((s) => [s.studentId, s]));
@@ -91,9 +98,9 @@ const gridPage = () => scorePage('grid', (box, { topics, fullScore }, students) 
     const missing = students.filter((s) => s.status).length;
     counter.textContent = `กรอกแล้ว ${scores.length}/${students.length} คน${missing ? ` · ไม่ส่ง ${missing}` : ''}`;
     average.textContent = scores.length ? `เฉลี่ย ${mean(scores).toFixed(1)} / ${fullScore}` : 'ยังไม่มีคะแนน';
-    status.className = failed || students.some((s) => s.bad) ? 'message' : '';
+    status.className = failed || students.some((s) => s.bad) ? 'message' : saving || pending.size ? '' : 'right';
     status.textContent = students.some((s) => s.bad) ? `ช่องสีแดงยังไม่บันทึก ต้องเป็นเลข 0 ถึง ${fullScore}`
-      : failed ? `ยังไม่ได้บันทึก: ${failed}` : saving || pending.size ? 'กำลังบันทึก...' : 'บันทึกครบแล้ว';
+      : failed ? `ยังไม่ได้บันทึก: ${failed}` : saving || pending.size ? 'กำลังบันทึก...' : '✓ บันทึกครบแล้ว';
     retry.hidden = !failed;
   }
 
@@ -104,37 +111,41 @@ const gridPage = () => scorePage('grid', (box, { topics, fullScore }, students) 
     show();
   }
 
-  async function flush() {
+  function flush() {
     clearTimeout(timer);
-    if (saving || !pending.size) return;
-    const batch = pending;
-    pending = new Map();
-    saving = true;
+    if (!saving) scoreSaves = save();
+  }
+
+  async function save() {
     failed = '';
-    show();
-    try {
-      const { stars } = await saveApi('saveScores', { topicId, rows: [...batch.values()] });
-      students.forEach((s) => { if (s.studentId in stars) s.stars = stars[s.studentId]; });
-    } catch (err) {
-      failed = err.message;
-      pending = new Map([...batch, ...pending]);
-      if (!box.isConnected) alert(`คะแนน ${pending.size} คนยังไม่ได้บันทึก (${failed}) เปิดหน้ากรอกคะแนนแล้วกรอกใหม่`);
+    while (pending.size && !failed) {
+      const batch = pending;
+      pending = new Map();
+      saving = true;
+      show();
+      try {
+        const { stars } = await saveApi('saveScores', { topicId, rows: [...batch.values()] });
+        students.forEach((s) => { if (s.studentId in stars) s.stars = stars[s.studentId]; });
+      } catch (err) {
+        failed = err.message;
+        pending = new Map([...batch, ...pending]);
+        if (!box.isConnected) alert(`คะแนน ${pending.size} คนยังไม่ได้บันทึก (${failed}) เปิดหน้ากรอกคะแนนแล้วกรอกใหม่`);
+      }
     }
     saving = false;
     show();
-    if (!failed) flush();
   }
 
-  const warn = (e) => { if (saving || pending.size) e.preventDefault(); };
-  window.addEventListener('beforeunload', warn);
   const retry = el('button', { className: 'btn', type: 'button', onclick: flush }, 'ลองบันทึกอีกครั้ง');
-  leavePage = () => { window.removeEventListener('beforeunload', warn); flush(); };
+  unsaved = () => (saving || pending.size ? 'auto' : false);
+  window.addEventListener('online', flush); // เน็ตกลับมาแล้วส่งที่ค้างให้เอง
+  leavePage = () => { window.removeEventListener('online', flush); flush(); };
 
   const half = Math.ceil(rows.length / 2);
   box.replaceChildren(el('section', { className: 'panel stack' },
-    el('div', { className: 'row spread' }, topicPicker('grid', topics.filter((t) => !isTask(t)), topicId), el('div', {}, counter, ' ', average)),
-    el('p', { className: 'muted' }, 'พิมพ์คะแนนแล้วกด Enter เพื่อไปคนถัดไป (ลูกศรขึ้นลงก็ได้) · ช่องว่าง = ยังไม่ตรวจ · 0 = ได้ศูนย์'),
-    el('div', { className: 'row' }, status, retry),
+    topicPicker('grid', topics.filter((t) => !isTask(t)), topicId),
+    el('p', { className: 'muted' }, 'พิมพ์คะแนนแล้วกด Enter เพื่อไปคนถัดไป (ลูกศรขึ้นลงก็ได้) บันทึกให้เอง · ช่องว่าง = ยังไม่ตรวจ · 0 = ได้ศูนย์'),
+    el('div', { className: 'row score-status' }, status, retry, counter, average),
     el('div', { className: 'score-columns' }, el('div', {}, ...rows.slice(0, half).map((r) => r.row)), el('div', {}, ...rows.slice(half).map((r) => r.row)))));
   show();
 });
@@ -156,7 +167,7 @@ function choiceButtons(labels, selected, pick) {
   return box;
 }
 
-const gradePage = () => scorePage('grade', (box, { topics, fullScore, rubric, rubricVersion }, students, wantedId) => {
+const gradePage = () => scorePage('grade', (box, { topics, waiting = [], fullScore, rubric, rubricVersion }, students, wantedId) => {
   const topicId = lastTopic.grade;
   const topic = topics.find((t) => t.topicId === topicId);
   const pretest = topic.kind === 'pretest_work';
@@ -168,6 +179,7 @@ const gradePage = () => scorePage('grade', (box, { topics, fullScore, rubric, ru
   const detail = el('div', { className: 'panel stack' });
   let current = students.find((s) => s.studentId === wantedId) || students.find(isWaiting) || students[0];
   let dirty = false;
+  unsaved = () => dirty;
 
   function showList() {
     const graded = students.filter(isGraded);
@@ -182,14 +194,17 @@ const gradePage = () => scorePage('grade', (box, { topics, fullScore, rubric, ru
         : isWaiting(s) ? ['รอตรวจ', 'p-now'] : ['ยังไม่ส่ง', 'p-todo'];
       return el('button', { type: 'button', className: 'student' + (s === current ? ' on' : ''), onclick: () => go(s) }, `${i + 1} ${s.nickname || s.name}`, pill(state));
     }));
+    const row = list.children[students.indexOf(current)]; // เลื่อนเฉพาะในรายชื่อ ให้เห็นคนที่กำลังตรวจ
+    list.scrollTop = Math.min(row.offsetTop, Math.max(list.scrollTop, row.offsetTop + row.offsetHeight - list.clientHeight));
   }
 
-  function go(student) {
+  function go(student, note) {
     if (dirty && !confirm('คะแนนของคนนี้ยังไม่ได้บันทึก ไปคนอื่นเลยไหม')) return;
     dirty = false;
     current = student;
     showList();
-    showDetail();
+    showDetail(note);
+    detail.querySelector('h2').focus(); // จอเล็กเลื่อนมาที่ชื่อคนนี้ และแป้นพิมพ์ทำต่อได้เลย
   }
 
   function nextWaiting() {
@@ -199,9 +214,9 @@ const gradePage = () => scorePage('grade', (box, { topics, fullScore, rubric, ru
 
   function showDetail(note = '') {
     const s = current;
-    const message = el('p', { className: 'message', role: 'status' }, note);
+    const message = el('p', { className: 'message', role: 'status' });
     const skip = el('button', { className: 'btn', type: 'button', onclick: () => { const next = nextWaiting(); if (next) go(next); else message.textContent = 'ไม่มีคนอื่นที่รอตรวจแล้ว'; } }, 'ข้ามไปก่อน');
-    const heading = el('div', {}, el('h2', {}, s.name), el('small', {}, s.versions.length ? `ส่งแล้ว ${s.versions.length} ฉบับ` : 'ยังไม่ส่งงาน'));
+    const heading = el('div', {}, el('p', { role: 'status' }, note), el('h2', { tabIndex: -1 }, s.name), el('small', {}, s.versions.length ? `ส่งแล้ว ${s.versions.length} ฉบับ` : 'ยังไม่ส่งงาน'));
     if (!s.versions.length) {
       detail.replaceChildren(heading, isGraded(s) ? el('p', {}, `มีคะแนนจากหน้ากรอกคะแนนแล้ว ${total(s)}/${fullScore}`) : '',
         el('p', {}, 'ให้คะแนนได้เมื่อนักเรียนส่งงานแล้ว'), el('div', { className: 'row' }, skip), message);
@@ -239,9 +254,8 @@ const gradePage = () => scorePage('grade', (box, { topics, fullScore, rubric, ru
       const newer = isWaiting(s) ? ' นักเรียนส่งฉบับใหม่เข้ามาระหว่างตรวจ คะแนนนี้เป็นของฉบับที่ครูเห็น' : '';
       if (s !== current) { showList(); return; } // ครูเปลี่ยนไปดูคนอื่นระหว่างบันทึก
       dirty = false;
-      current = nextWaiting() || s;
-      showList();
-      showDetail(current === s ? `บันทึกคะแนนของ ${s.name} แล้ว${newer || ' ไม่มีคนอื่นที่รอตรวจ'}` : `บันทึกคะแนนของ ${s.name} แล้ว${newer}`);
+      const next = nextWaiting();
+      go(next || s, savedNote(`บันทึกคะแนนของ ${s.name} แล้ว${newer || (next ? '' : ' ตรวจครบทุกคนที่ส่งแล้ว')}`));
     });
 
     detail.replaceChildren(
@@ -258,7 +272,7 @@ const gradePage = () => scorePage('grade', (box, { topics, fullScore, rubric, ru
   }
 
   box.replaceChildren(
-    el('section', { className: 'panel row spread' }, topicPicker('grade', topics.filter((t) => t.kind !== 'worksheet'), topicId), el('div', {}, left, ' ', average)),
+    el('section', { className: 'panel row spread' }, topicPicker('grade', topics.filter((t) => t.kind !== 'worksheet'), topicId, (t) => (waiting[topics.indexOf(t)] ? ` (รอตรวจ ${waiting[topics.indexOf(t)]})` : '')), el('div', {}, left, ' ', average)),
     el('div', { className: 'grade' }, list, detail));
   showList();
   showDetail();

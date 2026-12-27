@@ -47,7 +47,9 @@ function missionEditor(topic, changed) {
       const required = el('input', { type: 'checkbox', checked: m.required, onchange: () => { m.required = required.checked; } });
       return el('section', { className: 'mission-edit stack' },
         el('div', { className: 'row spread' }, el('b', {}, missionTitle(m, i, topic.kind)),
-          m.main ? pill(['บังคับเสมอ', 'p-now']) : el('button', { className: 'btn', type: 'button', onclick: () => update(() => list.splice(i, 1)) }, 'ลบภารกิจ')),
+          m.main ? pill(['บังคับเสมอ', 'p-now']) : el('button', { className: 'btn', type: 'button', onclick: () => {
+            if (!m.prompt.trim() || confirm(`ลบ "${m.prompt.trim().slice(0, 60)}"${m.questions.length ? ` และข้อสอบ ${m.questions.length} ข้อ` : ''} ไหม\n\nจะลบจริงเมื่อกดบันทึก งานที่นักเรียนส่งแล้วยังเก็บไว้`)) update(() => list.splice(i, 1));
+          } }, 'ลบภารกิจ')),
         el('label', {}, 'คำถามหรือคำสั่งถึงนักเรียน', prompt),
         m.type === 'choice' ? questionEditor(m.questions, update) : '',
         m.main ? '' : el('label', {}, required, ' บังคับ (ต้องส่งก่อน เรื่องถัดไปจึงเปิด)'));

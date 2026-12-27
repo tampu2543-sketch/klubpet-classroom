@@ -5,8 +5,8 @@ import test from 'node:test';
 import vm from 'node:vm';
 import { SB3, withVideo } from './room.mjs';
 
-const page = vm.createContext({});
-vm.runInContext(readFileSync(new URL('../docs/js/export.js', import.meta.url), 'utf8'), page);
+const page = vm.createContext({ Blob, TextEncoder });
+for (const file of ['export', 'xlsx']) vm.runInContext(readFileSync(new URL(`../docs/js/${file}.js`, import.meta.url), 'utf8'), page);
 const BACKUP = 'backup-id-for-testing-only';
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const records = ({ header, rows }) => rows.map((r) => { assert.equal(r.length, header.length); return Object.fromEntries(header.map((h, i) => [h, r[i]])); });
@@ -81,6 +81,21 @@ test('เวลาเข้าใช้เป็นข้อมูลดิบ �
 test('CSV: ภาษาไทยเปิดในเอ็กเซลได้ เครื่องหมายพิเศษไม่ทำให้คอลัมน์เลื่อน และไม่รันเป็นสูตร', () => {
   const csv = page.toCsv({ header: ['ก', 'ข'], rows: [['a,"b"\nc', '=1+1'], [0, -5], ['', '-5'], ['@x', '-ลบ']] });
   assert.equal(csv, '\uFEFFก,ข\r\n"a,""b""\nc",\'=1+1\r\n0,-5\r\n,-5\r\n\'@x,\'-ลบ\r\n');
+});
+
+test('Excel: หนึ่งตารางต่อแท็บ เวลาเป็นเวลาไทย ข้อความไม่กลายเป็นสูตรหรือโค้ด และช่องว่างไม่เป็น 0', async () => {
+  const header = ['รหัสวิจัย', 'ห้อง', 'กลุ่มตัวอย่าง', 'คะแนน_เต็ม10', 'ส่งเมื่อ', 'บันทึก'];
+  const rows = [['S01', 'ป.4/1', 1, 0, '2026-01-05T18:00:00+07:00', '=1+1'], ['S02', 'ป.4/1', 0, '', '', '<b>&\u0001']];
+  const file = await page.toXlsx([{ name: 'ก', header, rows }, { name: 'ข', header, rows: [] }], 'ป.4/1').text();
+  assert.equal(file.match(/<worksheet /g).length, 2);
+  assert.match(file, /<c r="A5" s="5" t="inlineStr"><is><t xml:space="preserve">S01</);
+  assert.match(file, /<c r="D5" s="7"><v>0<\/v>/);
+  assert.match(file, /<c r="D6" s="6"\/>/);
+  assert.match(file, /<c r="E5" s="9"><v>46027.75<\/v>/); // 5 ม.ค. 2026 18:00
+  assert.match(file, /<c r="F5" s="5" t="inlineStr"><is><t xml:space="preserve">=1\+1</);
+  assert.match(file, /&lt;b&gt;&amp;<\/t>/);
+  assert.doesNotMatch(file, /<f>|<b>&/);
+  assert.equal(page.columnName(27), 'AB');
 });
 
 test('สำรอง: สำเนาครบทุกแท็บ ไฟล์งานสำรองครั้งเดียว เกิน 30 วันลงถังขยะ และไม่แตะไฟล์อื่น', () => {

@@ -53,18 +53,28 @@ async function busy(button, message, text, work) {
   button.disabled = false;
 }
 
+const filters = new Map(); // คำค้นและปุ่มกรองของแต่ละหน้า วาดใหม่หรือกลับมาหน้าเดิมแล้วยังอยู่
+
 // ช่องค้นหาและปุ่มกรองของตารางนักเรียน people เรียงตรงกับแถว แต่ละปุ่มบอกจำนวนคน
-function rowFilter(view, people, kinds = []) {
+function rowFilter(page, view, people, kinds) {
+  const chosen = filters.get(page + classId) || { text: '', kind: 0 };
+  filters.set(page + classId, chosen);
   const rows = [...view.querySelectorAll('tbody tr')];
   const none = el('p', { hidden: true, role: 'status' }, 'ไม่พบนักเรียน');
-  let check = () => true;
   const show = () => {
-    const words = search.value.trim().toLowerCase();
+    const words = chosen.text.trim().toLowerCase();
+    const check = kinds[chosen.kind][1];
     people.forEach((s, i) => { rows[i].hidden = !check(s) || ![s.studentId, s.username, s.name, s.nickname].join(' ').toLowerCase().includes(words); });
     none.hidden = rows.some((row) => !row.hidden);
   };
-  const search = el('input', { type: 'search', placeholder: 'ค้นหาชื่อ ชื่อเล่น หรือรหัส', oninput: show });
+  const search = el('input', { type: 'search', placeholder: 'ค้นหาชื่อ ชื่อเล่น หรือรหัส', value: chosen.text, oninput: () => { chosen.text = search.value; show(); } });
   search.setAttribute('aria-label', 'ค้นหานักเรียน');
+  const old = document.activeElement;
+  if (old?.matches('.filter > input')) { // วาดใหม่ระหว่างพิมพ์ ให้พิมพ์ต่อที่เดิมได้
+    const caret = [old.selectionStart, old.selectionEnd];
+    queueMicrotask(() => { search.focus(); search.setSelectionRange(...caret); });
+  }
+  show();
   return el('div', { className: 'row filter' }, search,
-    kinds.length ? choiceButtons(kinds.map(([text, test]) => [test, `${text} (${people.filter(test).length})`]), kinds[0][1], (test) => { check = test; show(); }) : '', none);
+    choiceButtons(kinds.map(([text, test], i) => [i, `${text} (${people.filter(test).length})`]), chosen.kind, (i) => { chosen.kind = i; show(); }), none);
 }

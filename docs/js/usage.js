@@ -28,7 +28,7 @@ function usagePage() {
     }));
     view.classList.add('wide-names');
     page.replaceChildren(el('section', { className: 'panel stack' }, el('h3', {}, 'สรุปการเข้าใช้'), el('small', {}, 'กดชื่อเพื่อดูบทเรียน คะแนน และงานที่ส่งของคนนั้น'),
-      rowFilter(view, students, [['ทุกคน', () => true], ['ยังไม่เคยเข้าใช้', (s) => !visits(s).length]]), view));
+      rowFilter('student', view, students, [['ทุกคน', () => true], ['ยังไม่เคยเข้าใช้', (s) => !visits(s).length]]), view));
   }));
 }
 

@@ -40,6 +40,15 @@ function changePage() {
   } else history.replaceState(null, '', location.pathname + location.search + shownHash);
 }
 
+// คนต่อไปที่ล็อกอินต้องไม่เห็นของคนก่อนหน้า
+function forgetUser() {
+  user = null;
+  roster = { classes: [], students: [] };
+  lastReplies.clear();
+  filters.clear();
+  forgetStudentsPage();
+}
+
 function showLogin(message = '') {
   $('opening').hidden = true;
   sessionStorage.removeItem(TOKEN_KEY);
@@ -50,9 +59,7 @@ function showLogin(message = '') {
   say($('login-message'), 'bad', message + (keep ? '\nงานที่พิมพ์ค้างไว้ยังอยู่ ล็อกอินแล้วกดบันทึกอีกครั้ง' : ''));
   if (keep) return;
   closePage();
-  user = null;
-  roster = { classes: [], students: [] };
-  lastReplies.clear();
+  forgetUser();
   $('page').replaceChildren();
 }
 
@@ -80,10 +87,7 @@ async function login(action, data) {
 
 function openApp({ roster: list, ...profile }) {
   const resume = unsaved() && user?.role === 'teacher' && profile.role === 'teacher';
-  if (!resume) {
-    roster = { classes: [], students: [] };
-    lastReplies.clear();
-  }
+  if (!resume) forgetUser();
   user = profile;
   if (list) setRoster(list);
   $('opening').hidden = true;

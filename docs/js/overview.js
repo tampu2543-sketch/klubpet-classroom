@@ -80,7 +80,7 @@ function overviewPage() {
         averageStat('E2 ค่าเฉลี่ยห้อง', e2, 'คะแนนโครงงาน'),
         stat(`ได้ ${PASS_RUBRIC}/${E2_FULL} ขึ้นไป (ครูดู ไม่ใช้ในวิจัย)`, `${passed} จาก ${e2.scored} คน`)),
       onlySample ? el('small', {}, 'ค่าเฉลี่ยและจำนวนคนผ่านคิดเฉพาะกลุ่มตัวอย่าง (* = อยู่นอกกลุ่มตัวอย่าง)') : '',
-      rowFilter(view, students.map((s) => ({ ...names.get(s.studentId), stuck: !!stuckAt(topics, s), idle: notStarted(s) })),
+      rowFilter('teacher', view, students.map((s) => ({ ...names.get(s.studentId), stuck: !!stuckAt(topics, s), idle: notStarted(s) })),
         [['ทุกคน', () => true], ['ค้างอยู่', (s) => s.stuck], ['ยังไม่เริ่มเรียน', (s) => s.idle]]),
       el('p', { className: 'muted' }, 'เขียว = ดูวิดีโอจบรอบแรกหรืออ่านแล้ว · น้ำเงิน = กำลังเรียน · ขาว = ยังไม่เริ่ม · ก = ชิ้นงานก่อนเรียน · ★ = โครงงาน'),
       view);

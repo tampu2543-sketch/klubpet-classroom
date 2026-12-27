@@ -8,6 +8,12 @@ let newAccounts = []; // รหัสผ่านที่เพิ่งตั�
 let accountsCopied = true;
 let rosterNote = ''; // บอกว่าเพิ่งบันทึกอะไรไป แสดงครั้งเดียวหลังวาดหน้าใหม่
 
+function forgetStudentsPage() {
+  newAccounts = [];
+  accountsCopied = true;
+  rosterNote = '';
+}
+
 function studentsPage() {
   const note = rosterNote;
   rosterNote = '';
@@ -17,7 +23,7 @@ function studentsPage() {
   const open = (tab) => { studentTab = tab; tabs.forEach((box, i) => { box.hidden = i !== tab; }); };
   open(hasRoom ? studentTab : 2);
   const names = [`รายชื่อ (${classStudents().length})`, 'เพิ่มนักเรียน', 'ห้องเรียน'].map((text, i) => [i, text]);
-  leavePage = () => { newAccounts = []; accountsCopied = true; };
+  leavePage = forgetStudentsPage;
   const page = el('div', { className: 'stack', oninput: (event) => event.target.form?.classList.add('typed') },
     hasRoom ? choiceButtons(names, studentTab, open) : el('p', { className: 'panel' }, 'เริ่มจากสร้างห้องก่อน แล้วจึงเพิ่มนักเรียน'),
     note ? el('p', { role: 'status' }, note) : '', newAccounts.length ? accountBox() : '', ...tabs);
@@ -54,7 +60,7 @@ function studentList() {
       el('button', { className: 'btn', type: 'button', onclick: (e) => open(e, passwordForm(s, close)) }, s.hasPassword ? 'รีเซ็ตรหัส' : 'ตั้งรหัส'),
       el('button', { className: 'btn', type: 'button', onclick: (e) => open(e, studentForm(s, close)) }, 'แก้ไข'))]));
   view.classList.add('people');
-  return el('div', { className: 'stack' }, rowFilter(view, students, [['ทุกคน', () => true], ['ยังไม่มีรหัสผ่าน', (s) => !s.hasPassword]]), view, rosterDownload(students));
+  return el('div', { className: 'stack' }, rowFilter('students', view, students, [['ทุกคน', () => true], ['ยังไม่มีรหัสผ่าน', (s) => !s.hasPassword]]), view, rosterDownload(students));
 }
 
 function rosterDownload(students) {

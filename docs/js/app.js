@@ -165,7 +165,13 @@ function start() {
     const form = event.target;
     login('loginPassword', { email: form.email.value, password: form.password.value });
     form.password.value = '';
+    showPassword(false);
   });
+  const showPassword = (on) => {
+    $('show-password').checked = on;
+    $('password-form').password.type = on ? 'text' : 'password';
+  };
+  $('show-password').addEventListener('change', (event) => showPassword(event.target.checked));
   loadGoogle();
   if (sessionStorage.getItem(TOKEN_KEY)) resume();
   else showLogin();

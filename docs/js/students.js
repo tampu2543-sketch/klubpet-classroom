@@ -4,7 +4,7 @@ const IMPORT_COLUMNS = ['รหัสประจำตัว', 'ชื่อ', 
 const SAMPLE_LABEL = ' นักเรียนใหม่เป็นกลุ่มตัวอย่างของงานวิจัย (เอาออกถ้าเป็นกลุ่มทดลองใช้)';
 
 let studentTab = 0;
-let newAccounts = []; // รหัสผ่านที่เพิ่งตั้ง สะสมไว้จนกว่าจะออกจากหน้านี้ เพิ่มทีละหลายคนแล้วคัดลอกพร้อมกันได้
+let newAccounts = []; // รหัสผ่านที่เพิ่งตั้งหรือรีเซ็ต สะสมไว้จนกว่าจะออกจากหน้านี้ แล้วคัดลอกพร้อมกันได้
 let accountsCopied = true;
 let rosterNote = ''; // บอกว่าเพิ่งบันทึกอะไรไป แสดงครั้งเดียวหลังวาดหน้าใหม่
 
@@ -14,11 +14,21 @@ function forgetStudentsPage() {
   rosterNote = '';
 }
 
+// ตั้งรหัสให้คนเดิมซ้ำ เหลือเฉพาะรหัสล่าสุดที่ใช้ได้จริง
+function keepPasswords(rows) {
+  if (!rows.length) return;
+  newAccounts = [...newAccounts.filter(([username]) => !rows.some((row) => row[0] === username)), ...rows];
+  accountsCopied = false;
+}
+
 function studentsPage() {
   const note = rosterNote;
   rosterNote = '';
   const hasRoom = roster.classes.length > 0;
-  const tabs = [studentList(), el('div', { className: 'stack' }, importForm(), addForm()), el('div', { className: 'stack' }, ...roomForms())];
+  const accounts = el('div', { hidden: true });
+  const showAccounts = () => { accounts.hidden = !newAccounts.length; accounts.replaceChildren(accountBox()); };
+  showAccounts();
+  const tabs = [studentList(showAccounts), el('div', { className: 'stack' }, importForm(), addForm()), el('div', { className: 'stack' }, ...roomForms())];
   // สร้างครบทุกแท็บแล้วซ่อน สลับแท็บแล้วข้อมูลที่พิมพ์ค้างยังอยู่
   const open = (tab) => { studentTab = tab; tabs.forEach((box, i) => { box.hidden = i !== tab; }); };
   open(hasRoom ? studentTab : 2);
@@ -26,7 +36,7 @@ function studentsPage() {
   leavePage = forgetStudentsPage;
   const page = el('div', { className: 'stack', oninput: (event) => event.target.form?.classList.add('typed') },
     hasRoom ? choiceButtons(names, studentTab, open) : el('p', { className: 'panel' }, 'เริ่มจากสร้างห้องก่อน แล้วจึงเพิ่มนักเรียน'),
-    note ? el('p', { role: 'status' }, note) : '', newAccounts.length ? accountBox() : '', ...tabs);
+    note ? el('p', { role: 'status' }, note) : '', accounts, ...tabs);
   unsaved = () => {
     const typed = !!page.querySelector('form.typed');
     return accountsCopied ? typed : `รหัสผ่านใหม่ ${newAccounts.length} คนยังไม่ได้คัดลอก ออกแล้วเปิดดูอีกไม่ได้${typed ? '\nและมีข้อมูลที่พิมพ์ไว้แต่ยังไม่ได้บันทึก' : ''}`;
@@ -46,7 +56,7 @@ async function saveRoster(action, data, note) {
   scrollTo(0, 0);
 }
 
-function studentList() {
+function studentList(showAccounts) {
   const students = classStudents();
   if (!students.length) return el('p', { className: 'panel' }, 'ห้องนี้ยังไม่มีนักเรียน กดแท็บ "เพิ่มนักเรียน" ด้านบน');
   const formRow = el('tr', {}, el('td', { colSpan: 5, className: 'form-cell' }));
@@ -60,7 +70,7 @@ function studentList() {
   const view = table(['เลขที่', 'ชื่อผู้ใช้', 'ชื่อ', 'กลุ่มตัวอย่าง', ''], students.map((s, i) => [String(i + 1), s.username,
     el('div', { className: 'person' }, s.name, el('small', {}, [s.nickname, s.email].filter(Boolean).join(' · '))), s.inSample ? 'ใช่' : 'ไม่ใช่',
     el('div', { className: 'actions' },
-      el('button', { className: 'btn', type: 'button', onclick: (e) => open(e, passwordForm(s, close)) }, s.hasPassword ? 'รีเซ็ตรหัส' : 'ตั้งรหัส'),
+      el('button', { className: 'btn', type: 'button', onclick: (e) => open(e, passwordForm(s, close, showAccounts)) }, s.hasPassword ? 'รีเซ็ตรหัส' : 'ตั้งรหัส'),
       el('button', { className: 'btn', type: 'button', onclick: (e) => open(e, studentForm(s, close)) }, 'แก้ไข'))]));
   view.classList.add('people');
   return el('div', { className: 'stack' }, rowFilter('students', view, students, [['ทุกคน', () => true], ['ยังไม่มีรหัสผ่าน', (s) => !s.hasPassword]]), view, rosterDownload(students));
@@ -103,7 +113,7 @@ function studentForm(student, close) {
     el('div', { className: 'row spread' }, el('div', { className: 'row' }, save, el('button', { className: 'btn', type: 'button', onclick: close }, 'ยกเลิก')), leave), message);
 }
 
-function passwordForm(student, close) {
+function passwordForm(student, close, showAccounts) {
   const password = el('input', { value: randomPassword(), required: true, minLength: 6, maxLength: 50, autocomplete: 'off' });
   const message = el('p', { className: 'message', role: 'status' });
   const save = el('button', { className: 'btn btn-pink' }, 'ใช้รหัสนี้');
@@ -113,10 +123,12 @@ function passwordForm(student, close) {
     busy(save, message, 'กำลังบันทึก...', async () => {
       await saveApi('resetPassword', { studentId: student.studentId, password: password.value });
       student.hasPassword = true;
+      keepPasswords([[student.username, student.name, password.value]]);
+      showAccounts();
       password.readOnly = true;
       save.hidden = true;
       cancel.textContent = 'ปิด';
-      return savedNote('ใช้รหัสนี้ได้แล้ว จดหรือบอกเด็กก่อนกดปิด เพราะเปิดดูอีกไม่ได้');
+      return savedNote('ใช้รหัสนี้ได้แล้ว รหัสอยู่ในกล่องด้านบนจนกว่าจะออกจากหน้านี้');
     });
   };
   return el('form', { className: 'stack', onsubmit, oninput: (event) => event.stopPropagation() }, el('h3', {}, `รหัสผ่านใหม่ของ ${student.name} (${student.username})`),
@@ -191,8 +203,7 @@ function addForm() {
 async function addStudents(students, inSample) {
   await saveRoster('importStudents', { rows: students, inSample }, ({ added, updated }) => {
     const fresh = students.filter((s) => added.includes(s.studentId));
-    newAccounts.push(...fresh.map((s) => [roster.students.find((r) => r.studentId === s.studentId).username, s.name, s.password]));
-    if (fresh.length) accountsCopied = false;
+    keepPasswords(fresh.map((s) => [roster.students.find((r) => r.studentId === s.studentId).username, s.name, s.password]));
     return `เพิ่มใหม่ ${fresh.length} คน แก้ข้อมูลเดิม ${updated} คน`;
   });
 }
@@ -254,7 +265,7 @@ function accountBox() {
     accountsCopied = true;
     return savedNote('คัดลอกแล้ว วางใน Excel หรือ Word ได้เลย');
   }) }, `คัดลอกรหัสทั้งหมด (${newAccounts.length} คน)`);
-  return el('section', { className: 'panel stack' }, el('h3', {}, 'รหัสผ่านของนักเรียนใหม่'),
+  return el('section', { className: 'panel stack' }, el('h3', {}, 'รหัสผ่านที่เพิ่งตั้ง'),
     el('p', { className: 'message' }, 'รหัสผ่านแสดงครั้งเดียว คัดลอกเก็บไว้ก่อนออกจากหน้านี้'), el('div', {}, copy), message, table(headers, newAccounts));
 }
 

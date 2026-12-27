@@ -256,6 +256,27 @@ form[tabindex]:focus, .panel[tabindex]:focus { outline: none; } /* โฟกั�
 
 /* ปุ่มเลือกไฟล์ */
 
+/* จัดหน้า */
+.rule ol { margin: 0 0 6px; padding-left: 24px; }
+[data-role=student] td:first-child { white-space: normal; min-width: 130px; }
+[data-role=student] .btn { transition: transform .15s; }
+[data-role=student] .btn:not([disabled]):active { transform: translateY(3px); }
+
+/* ปุ่มเล่นต้องเห็นพร้อมวิดีโอโดยไม่ต้องเลื่อนหน้า */
+[data-role=student] .video:not(:fullscreen, .full) .screen { width: min(100%, max(360px, (100vh - 480px) * 16 / 9)); justify-self: center; }
+
+@media (max-width: 759px) {
+  .login-brand { padding: 14px; gap: 4px; }
+  .login-brand img { width: 72px; height: 72px; }
+  .login-form { padding: 18px 20px; }
+  [data-role=student] .topbar { flex-wrap: nowrap; padding: 6px 12px; }
+  [data-role=student] .topbar img { width: 40px; height: 40px; }
+  [data-role=student] .sysname { display: none; }
+  [data-role=student] .user { flex: 1; min-width: 0; }
+  [data-role=student] .nav { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 5px; }
+  [data-role=student] .nav a { justify-content: center; padding: 6px 4px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, ::before { animation: none !important; transition: none !important; }
 }

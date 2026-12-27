@@ -20,5 +20,6 @@ function scratchBox(id) {
   return el('section', { className: 'panel stack' }, el('h3', {}, blank ? 'ทำงานใน Scratch' : 'ตัวอย่างใน Scratch'),
     ...(blank ? [] : [el('p', { className: 'muted' }, 'กดธงเขียวเพื่อดูตัวอย่าง'), embed()]),
     el('div', {}, el('a', { className: 'btn btn-blue', href: scratchUrl(id) + (blank ? '' : 'editor/'), target: '_blank', rel: 'noopener' }, 'เปิดใน Scratch')),
-    el('p', { className: 'rule' }, 'Scratch จะเปิดในแท็บใหม่ ทำเสร็จแล้วกดเมนูไฟล์ เลือกบันทึกลงคอมพิวเตอร์ แล้วกลับมาที่หน้านี้ ถ้าปิดแท็บก่อนบันทึก งานจะหาย'));
+    el('div', { className: 'rule' }, el('ol', {}, ...['ทำงานใน Scratch ซึ่งเปิดเป็นแท็บใหม่', 'ทำเสร็จแล้วกดเมนู "ไฟล์" เลือก "บันทึกลงคอมพิวเตอร์"', 'กลับมาที่หน้านี้ แล้วส่งไฟล์'].map((step) => el('li', {}, step))),
+      el('p', {}, el('b', {}, 'ถ้าปิดแท็บก่อนบันทึก งานจะหาย'))));
 }

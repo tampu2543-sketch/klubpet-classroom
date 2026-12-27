@@ -54,6 +54,8 @@ async function showLatest(action, data, draw) {
   if (lastReplies.get(key) !== old) draw(reply);
 }
 
+const isWatching = (topic) => topic.state === 'learning' && topic.hasVideo && !topic.videoDone;
+const nextStep = (topic) => (isWatching(topic) ? 'ดูวิดีโอ' : topic.state === 'learning' && topic.learned ? 'ส่งงาน' : isTask(topic) ? 'อ่านโจทย์' : 'อ่านสรุป');
 const currentTopic = (topics) => topics.find((t) => ['new', 'learning'].includes(t.state));
 const goLearn = (topic) => (topic ? linkButton('#lesson/' + topic.topicId, 'ไปเรียนต่อ') : '');
 
@@ -70,13 +72,14 @@ function homePage() {
     page.replaceChildren(
       el('section', { className: 'panel wood hero' },
         el('div', {}, el('p', {}, UNIT_TITLE), el('h1', {}, 'สวัสดี ' + (user.nickname || user.name)),
-          el('p', {}, now ? `ตอนนี้เรียนอยู่: ${now.title}` : 'เรียนครบทุกเรื่องที่เปิดแล้ว')),
+          el('p', {}, now ? `ตอนนี้เรียนอยู่: ${now.title}` : 'เรียนครบทุกเรื่องที่เปิดแล้ว'),
+          now ? el('p', {}, el('b', {}, 'ต้องทำต่อไป: ' + nextStep(now))) : ''),
         el('div', { className: 'stack' },
           el('div', { className: 'starbadge' }, star(), el('div', {}, el('small', {}, 'ดาวที่สะสมได้'), el('b', {}, `${video + work + bonus} ดาว`),
             el('small', {}, `ดูวิดีโอจบ ${video} · ภารกิจ ${work} · โบนัสครู ${bonus}`))),
           goLearn(now))),
       el('div', { className: 'stats' },
-        el('div', { className: 'panel row' }, ring, el('div', {}, el('small', {}, 'ความคืบหน้ารวม'), el('b', {}, `เรียนจบ ${finished} จาก ${episodes.length}`))),
+        el('div', { className: 'panel row' }, ring, el('div', {}, el('small', {}, 'ความคืบหน้ารวม'), el('b', {}, `เรียนจบ ${finished} เรื่อง`))),
         el('div', { className: 'panel' }, el('small', {}, 'ดูวิดีโอจบรอบแรก'), el('b', {}, `${topics.filter((t) => t.videoDone).length} เรื่อง`)),
         el('div', { className: 'panel' }, el('small', {}, 'แบบทดสอบ'), finishedTests)),
       table(['เรื่อง', 'สถานะ', 'ดาวที่ได้'], topics.map((t) => [isTask(t) ? t.title : `${t.sort} ${t.title}`, pill(STATES[t.state]), starText(t)])),
@@ -102,7 +105,7 @@ function lessonsPage() {
 }
 
 function topicCard(topic, previous) {
-  const watching = topic.state === 'learning' && topic.hasVideo && !topic.videoDone;
+  const watching = isWatching(topic);
   const open = ['done', 'learning', 'new'].includes(topic.state);
   const parts = isTask(topic) ? ['โจทย์', topic.hasVideo && 'วิดีโอ', 'ส่งงาน']
     : ['สรุป', topic.hasVideo && 'วิดีโอ', topic.kind === 'worksheet' ? 'ใบงานกระดาษ' : 'ชิ้นงานฝึกปฏิบัติ'];

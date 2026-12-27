@@ -181,7 +181,7 @@ function videoPlayer(video, onDone) {
   }, (err) => warning.replaceChildren(err.message + ' ', el('button', { className: 'btn', type: 'button', onclick: () => { warning.textContent = ''; open(); } }, 'ลองใหม่')));
   open();
   show();
-  return el('div', { className: 'stack' }, el('div', { className: 'rule' }, status), box, saved);
+  return el('div', { className: 'stack' }, box, saved, el('div', { className: 'rule' }, status));
 }
 
 // เก็บยอดสะสมและเหตุการณ์ไว้ในเครื่อง ส่งไม่สำเร็จก็ยังอยู่ และส่งใหม่ได้โดยไม่นับซ้ำ

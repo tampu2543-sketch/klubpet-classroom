@@ -53,6 +53,17 @@ function mainSubmissions(topic) {
   return byStudent;
 }
 
+// จำนวนคนในห้องที่ส่งแล้วและรอครูตรวจ เรียงตามเรื่อง ส่งฉบับใหม่หลังตรวจนับว่ารอตรวจอีกครั้ง
+function waitingCounts(topics, classId) {
+  const active = new Set(readTable('Students').filter((s) => s.active === true).map((s) => String(s.student_id)));
+  const ids = readTable('Enrollments').map((e) => ({ ...e, id: String(e.student_id) })).filter((e) => e.class_id === classId && active.has(e.id)).map((e) => e.id);
+  const graded = new Map([...readTable('TopicScores').filter((s) => s.score !== ''), ...readTable('RubricScores')].map((s) => [s.student_id + ' ' + s.topic_id, s.submission_id]));
+  return topics.map((topic) => {
+    const sent = mainSubmissions(topic);
+    return ids.filter((id) => sent.has(id) && sent.get(id).pop().submission_id !== graded.get(id + ' ' + topic.topic_id)).length;
+  });
+}
+
 const versionList = (versions) => versions.map((s) => ({ submissionId: s.submission_id, version: s.version, fileName: s.file_name, hasFile: s.file_id !== '' }));
 
 function scores(req) {
@@ -65,6 +76,7 @@ function scores(req) {
   const progress = new Map(readTable('Progress').filter((p) => p.topic_id === req.topicId).map((p) => [String(p.student_id), p]));
   return {
     topics: topics.map((t) => ({ topicId: t.topic_id, kind: t.kind, sort: t.sort, title: t.title })),
+    waiting: waitingCounts(topics, req.classId),
     fullScore: topic.full_score,
     rubric: isTask ? rubricText().dimensions : [],
     rubricVersion: isTask ? currentRubric()[0].version : '',

@@ -118,13 +118,14 @@ const gridPage = () => scorePage('grid', (box, { topics, fullScore }, students) 
 
   async function save() {
     failed = '';
+    const token = sessionStorage.getItem(TOKEN_KEY); // กดออกจากระบบระหว่างบันทึก คะแนนชุดหลังยังต้องส่งได้
     while (pending.size && !failed) {
       const batch = pending;
       pending = new Map();
       saving = true;
       show();
       try {
-        const { stars } = await saveApi('saveScores', { topicId, rows: [...batch.values()] });
+        const { stars } = await saveApi('saveScores', { topicId, rows: [...batch.values()] }, token);
         students.forEach((s) => { if (s.studentId in stars) s.stars = stars[s.studentId]; });
       } catch (err) {
         failed = err.message;

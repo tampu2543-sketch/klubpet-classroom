@@ -246,6 +246,16 @@ summary { cursor: pointer; font-weight: 600; min-height: 44px; align-content: ce
 
 @keyframes turn { to { transform: rotate(360deg); } }
 
+/* ดาวเมื่อทำเสร็จ */
+
+/* ข้อที่ยังไม่ได้ตอบ */
+.blank { border: 2px dashed var(--pink-dark); }
+.blank legend::after { content: ' (ยังไม่ได้ตอบ)'; color: var(--pink-dark); }
+.quiz-send { align-items: center; }
+form[tabindex]:focus, .panel[tabindex]:focus { outline: none; } /* โฟกัสให้โปรแกรมอ่านจอเท่านั้น กดเองไม่ได้ */
+
+/* ปุ่มเลือกไฟล์ */
+
 @media (prefers-reduced-motion: reduce) {
   *, ::before { animation: none !important; transition: none !important; }
 }

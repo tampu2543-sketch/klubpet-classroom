@@ -6,28 +6,48 @@ const MAX_FILE_MB = 10;
 const missionTitle = (mission, i, kind) => (mission.main ? `${MAIN_NAMES[kind]} · ไฟล์สแครช .sb3` : `ภารกิจที่ ${i + 1} · ${MISSION_NAMES[mission.type]}`);
 const waitsForScore = (topic) => topic.workSent && !topic.graded && topic.kind !== 'pretest_work';
 
+// คำตอบที่ยังไม่ส่งเก็บไว้ในเครื่องแยกตามนักเรียน รีเฟรชหรือเน็ตหลุดแล้วยังอยู่
+// times คือจำนวนครั้งที่ส่งแล้ว ถ้าเพิ่มขึ้นแปลว่าของค้างถูกส่งไปแล้ว จึงไม่นำกลับมาใช้
+function draftOf(id, times) {
+  const key = `draft_${ENV}_${user.studentId}_${id}`;
+  const saved = JSON.parse(localStorage.getItem(key) || 'null');
+  return {
+    saved: saved?.times === times ? saved : null,
+    save(requestId, value) { if (user?.role === 'student') localStorage.setItem(key, JSON.stringify({ times, requestId, value })); },
+    clear: () => localStorage.removeItem(key),
+  };
+}
+
 function missionStage(lesson, onLatest) {
-  const footer = el('div', { className: 'panel stack' });
+  const footer = el('div', { className: 'panel stack', tabIndex: -1 });
 
   function drawFooter() {
     const { hasVideo, videoDone, workStars, bonusStars, missions, done, kind, nextId } = lesson;
     const sentWork = missions.some((m) => m.main && m.sent.length);
+    const left = missions.filter((m) => m.required && !m.sent.length).length;
     footer.replaceChildren(
+      done ? el('h3', {}, 'เรียนเรื่องนี้จบแล้ว') : '',
       hasVideo && videoDone ? el('p', { className: 'got' }, star(), 'ดูวิดีโอครบแล้ว ได้ 10 ดาว') : '',
       workStars !== '' ? el('p', { className: 'got' }, star(), `คุณครูตรวจงานแล้ว ได้ ${workStars} ดาว${bonusStars ? ` และดาวโบนัส ${bonusStars} ดาว` : ''}`)
         : sentWork ? el('p', { className: 'got' }, kind === 'pretest_work' ? 'ส่งงานแล้ว' : 'ส่งงานแล้ว รอตรวจ') : '',
       nextId ? el('div', {}, linkButton('#lesson/' + nextId, 'ไปเรื่องต่อไป'))
-        : el('p', {}, !done ? 'ส่งงานที่ต้องทำให้ครบ แล้วเรื่องต่อไปจะเปิด' : kind === 'project' ? 'เรียนครบทุกเรื่องแล้ว' : 'เรื่องต่อไปยังไม่เปิด'));
+        : el('p', {}, left ? `เหลืองานที่ต้องส่งอีก ${left} ชิ้น ส่งครบแล้วเรื่องต่อไปจะเปิด` : kind === 'project' ? 'เรียนครบทุกเรื่องแล้ว' : 'เรื่องต่อไปยังไม่เปิด'),
+      done && !nextId ? el('div', {}, linkButton('#lessons', 'กลับไปรายการเรื่อง', '')) : '');
   }
 
-  function card(mission, i) {
-    const box = missionCard(mission, missionTitle(mission, i, lesson.kind), (latest) => {
+  function card(mission, i, justSent = false) {
+    const box = missionCard(mission, missionTitle(mission, i, lesson.kind), justSent, (latest) => {
+      const finished = latest.done && !lesson.done;
       lesson = latest;
       onLatest(latest);
       const index = lesson.missions.findIndex((m) => m.missionId === mission.missionId);
+      const next = index < 0 ? footer : card(lesson.missions[index], index, true);
       if (index < 0) box.remove();
-      else box.replaceWith(card(lesson.missions[index], index));
+      else box.replaceWith(next);
       drawFooter();
+      const show = finished && mission.type !== 'choice' ? footer : next; // เลือกตอบให้เห็นผลรายข้อก่อน
+      show.focus({ preventScroll: true });
+      show.scrollIntoView({ block: show === footer ? 'center' : 'start' });
     });
     return box;
   }
@@ -35,16 +55,18 @@ function missionStage(lesson, onLatest) {
   drawFooter();
   return el('div', { className: 'stack' },
     lesson.kind === 'worksheet' ? el('section', { className: 'panel' }, el('h3', {}, 'ทำใบงานกระดาษที่คุณครูแจก'), el('p', {}, 'ทำเสร็จแล้วส่งกระดาษให้คุณครู')) : '',
-    ...lesson.missions.map(card), footer);
+    ...lesson.missions.map((mission, i) => card(mission, i)), footer);
 }
 
-function missionCard(mission, title, afterSend) {
+function missionCard(mission, title, justSent, afterSend) {
   const { sent } = mission;
   const answered = mission.type === 'choice' && sent.length > 0;
-  const form = { choice: choiceForm, short: shortForm, image: fileForm, sb3: fileForm }[mission.type](mission);
+  const draft = draftOf(mission.missionId, sent.length);
+  const form = { choice: choiceForm, short: shortForm, image: fileForm, sb3: fileForm }[mission.type](mission, draft.saved?.value);
   const message = el('p', { className: 'message', role: 'status' });
-  const button = el('button', { className: 'btn btn-pink', disabled: user.role === 'teacher' }, sent.length ? 'ส่งฉบับใหม่' : mission.type === 'short' || mission.type === 'choice' ? 'ส่งคำตอบ' : 'ส่งงาน');
-  let requestId = crypto.randomUUID(); // ส่งของเดิมซ้ำใช้รหัสเดิม หลังบ้านจะไม่บันทึกซ้ำ
+  if (justSent) say(message, 'ok', 'ส่งถึงคุณครูแล้ว');
+  const button = el('button', { className: sent.length ? 'btn' : 'btn btn-pink', disabled: user.role === 'teacher' }, sent.length ? 'ส่งฉบับใหม่' : mission.type === 'short' || mission.type === 'choice' ? 'ส่งคำตอบ' : 'ส่งงาน');
+  let requestId = draft.saved?.requestId || crypto.randomUUID(); // ส่งของเดิมซ้ำใช้รหัสเดิม หลังบ้านจะไม่บันทึกซ้ำ
 
   const onsubmit = (event) => {
     event.preventDefault();
@@ -61,33 +83,53 @@ function missionCard(mission, title, afterSend) {
         window.removeEventListener('beforeunload', warn);
         form.box.inert = false;
       }
+      draft.clear();
       afterSend(latest);
     });
   };
+  const oninput = () => {
+    requestId = crypto.randomUUID();
+    message.textContent = '';
+    if (form.value) draft.save(requestId, form.value());
+  };
+  const work = answered ? [form.box] : [form.box, mission.type === 'choice' ? el('p', {}, 'ส่งได้ครั้งเดียว ตรวจคำตอบก่อนกดส่ง') : '',
+    el('div', { className: 'row' }, button, user.role === 'teacher' ? el('small', {}, 'ครูดูตัวอย่าง จึงส่งไม่ได้') : '')];
 
-  return el('form', { className: 'panel stack', onsubmit, oninput: () => { requestId = crypto.randomUUID(); message.textContent = ''; } },
+  return el('form', { className: 'panel stack', tabIndex: -1, onsubmit, oninput },
     el('div', { className: 'row spread' }, el('h3', {}, title), pill(sent.length ? ['ส่งแล้ว', 'p-ok'] : mission.required ? ['ต้องส่ง', 'p-now'] : ['ไม่บังคับ', 'p-todo'])),
     el('p', { className: 'summary-text' }, mission.prompt),
     sent.length && !answered ? el('ul', { className: 'versions' }, ...sent.map((s) => el('li', {}, `ฉบับที่ ${s.version}: ${s.fileName || s.text}`))) : '',
-    form.box,
-    answered ? '' : el('div', { className: 'row' }, button, user.role === 'teacher' ? el('small', {}, 'ครูดูตัวอย่าง จึงส่งไม่ได้') : ''),
+    ...work,
     message);
 }
 
-function choiceForm({ missionId, questions, sent }) {
-  const sets = questions.map((q, n) => questionField(q, n, `${missionId}-${n}`, sent.length > 0));
-  return { box: el('div', { className: 'stack' }, ...sets), read: () => {
-    const picked = sets.map(readAnswer);
-    if (picked.includes(null)) throw new Error('ยังตอบไม่ครบทุกข้อ');
-    return { answers: Object.fromEntries(picked.map((answer, i) => [questions[i].questionId, answer])) };
+function choiceForm({ missionId, questions, sent }, saved) {
+  const sets = questions.map((q, n) => questionField(withAnswer(q, saved), n, `${missionId}-${n}`, sent.length > 0));
+  const value = () => readAnswers(questions, sets);
+  return { box: el('div', { className: 'stack' }, ...sets), value, read: () => {
+    const blank = markBlank(sets);
+    if (blank.length) throw new Error('ยังไม่ได้ตอบข้อ ' + blank.join(', '));
+    return { answers: value() };
   } };
+}
+
+const withAnswer = (q, saved) => ({ ...q, ...(q.type === 'short' ? { text: saved?.[q.questionId] } : saved && { chosen: saved[q.questionId] }) });
+const readAnswers = (questions, sets) => Object.fromEntries(questions.map((q, i) => [q.questionId, readAnswer(sets[i])]));
+
+// ทำเครื่องหมายข้อที่ยังไม่ได้ตอบ พาไปข้อแรก และคืนเลขข้อ
+function markBlank(sets) {
+  sets.forEach((set) => set.classList.toggle('blank', readAnswer(set) === null));
+  const blank = sets.filter((set) => set.classList.contains('blank'));
+  blank[0]?.scrollIntoView({ block: 'center' });
+  return blank.map((set) => sets.indexOf(set) + 1);
 }
 
 // ข้อสอบหนึ่งข้อ ใช้ทั้งภารกิจและแบบทดสอบ answered คือส่งแล้ว จึงแสดงถูกหรือยังไม่ถูก
 function questionField(q, n, name, answered = false) {
   const text = el('input', { maxLength: 200, value: q.text || '', autocomplete: 'off' });
   text.setAttribute('aria-label', `คำตอบข้อ ${n + 1}`);
-  return el('fieldset', { disabled: answered }, el('legend', {}, `${n + 1}. ${q.question}`),
+  const onkeydown = (event) => { if (event.key === 'Enter') event.preventDefault(); }; // กด Enter หลังพิมพ์ต้องไม่ส่งคำตอบทั้งชุด
+  return el('fieldset', { disabled: answered, onkeydown, oninput: (event) => event.currentTarget.classList.remove('blank') }, el('legend', {}, `${n + 1}. ${q.question}`),
     ...(q.type === 'short' ? [text] : q.options.map((option, i) => el('label', { className: 'option' }, el('input', { type: 'radio', name, value: i, checked: q.chosen === i }), option))),
     answered ? el('p', { className: q.correct ? 'right' : 'wrong' }, q.correct ? '✓ ถูก' : '✗ ยังไม่ถูก') : '',
     q.key ? el('p', {}, 'เฉลย: ' + q.key) : '');
@@ -101,10 +143,10 @@ function readAnswer(set) {
   return picked ? Number(picked.value) : null;
 }
 
-function shortForm() {
-  const text = el('textarea', { rows: 3, maxLength: 2000 });
+function shortForm(mission, saved = '') {
+  const text = el('textarea', { rows: 3, maxLength: 2000, value: saved });
   text.setAttribute('aria-label', 'คำตอบ');
-  return { box: el('div', {}, text), read: () => {
+  return { box: el('div', {}, text), value: () => text.value, read: () => {
     if (!text.value.trim()) throw new Error('พิมพ์คำตอบก่อน');
     return { text: text.value };
   } };

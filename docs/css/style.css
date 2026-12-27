@@ -243,6 +243,7 @@ summary { cursor: pointer; font-weight: 600; min-height: 44px; align-content: ce
 }
 #opening { margin: 24px auto; font-weight: 600; white-space: pre-line; }
 #opening .btn { margin-top: 10px; }
+#opening .quiet { font-size: 14px; }
 
 @keyframes turn { to { transform: rotate(360deg); } }
 

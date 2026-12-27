@@ -18,6 +18,12 @@ function draftOf(id, times) {
   };
 }
 
+// ส่งไม่ถึงเพราะเน็ต บอกให้รู้ว่าของที่ทำไว้ไม่หาย
+const sendWork = (action, data, kept) => callApi(action, data).catch((err) => {
+  if (err.retry) err.message = `ยังส่งไม่ได้ แต่${kept}ยังอยู่\nตรวจอินเทอร์เน็ต แล้วกดส่งอีกครั้ง`;
+  throw err;
+});
+
 function missionStage(lesson, onLatest) {
   const footer = el('div', { className: 'panel stack', tabIndex: -1 });
 
@@ -79,7 +85,7 @@ function missionCard(mission, title, justSent, afterSend) {
       try {
         const work = await form.read();
         await wait(Math.random() * 1000); // ทั้งห้องกดพร้อมกัน จึงสุ่มเวลาส่ง
-        latest = await callApi('submit', { ...work, missionId: mission.missionId, requestId });
+        latest = await sendWork('submit', { ...work, missionId: mission.missionId, requestId }, work.file ? 'ไฟล์' : 'คำตอบ');
       } finally {
         window.removeEventListener('beforeunload', warn);
         form.box.inert = false;

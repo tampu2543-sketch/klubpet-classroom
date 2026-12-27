@@ -64,14 +64,21 @@ function deviceType() {
   return 'computer';
 }
 
+function clearPassword() {
+  $('password-form').password.value = '';
+  if ($('show-password').checked) $('show-password').click();
+}
+
 async function login(action, data) {
   const button = $('password-form').querySelector('.btn');
   button.disabled = true;
   try {
     const session = await waitFor(() => saveApi(action, { ...data, device: deviceType() }), $('login-message'), 'กำลังตรวจบัญชี...');
     sessionStorage.setItem(TOKEN_KEY, session.token);
+    clearPassword();
     openApp(session.user);
   } catch (err) {
+    if (!err.retry) clearPassword(); // เน็ตหลุดไม่ต้องพิมพ์รหัสใหม่
     showLogin(err.message);
     if (action === 'loginPassword') $('password-form').password.focus();
   }
@@ -184,7 +191,8 @@ async function resume() {
   } catch (err) {
     if (!sessionStorage.getItem(TOKEN_KEY)) return; // หมดเวลาแล้ว callApi พาไปหน้าเข้าสู่ระบบให้
     say(note, 'bad', err.message);
-    note.append(el('br'), el('button', { className: 'btn btn-pink', type: 'button', onclick: resume }, 'ลองใหม่'));
+    note.append(el('br'), el('button', { className: 'btn btn-pink', type: 'button', onclick: resume }, 'ลองใหม่'),
+      el('br'), el('button', { className: 'btn quiet', type: 'button', onclick: logout }, 'ให้คนอื่นใช้เครื่องนี้'));
   }
 }
 
@@ -198,14 +206,8 @@ function start() {
     event.preventDefault();
     const form = event.target;
     login('loginPassword', { email: form.email.value, password: form.password.value });
-    form.password.value = '';
-    showPassword(false);
   });
-  const showPassword = (on) => {
-    $('show-password').checked = on;
-    $('password-form').password.type = on ? 'text' : 'password';
-  };
-  $('show-password').addEventListener('change', (event) => showPassword(event.target.checked));
+  $('show-password').addEventListener('change', (event) => { $('password-form').password.type = event.target.checked ? 'text' : 'password'; });
   loadGoogle();
   if (sessionStorage.getItem(TOKEN_KEY)) resume();
   else showLogin();

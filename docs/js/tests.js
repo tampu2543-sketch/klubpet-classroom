@@ -74,7 +74,7 @@ function quizView(test, { title, questions }, page) {
     busy(button, message, 'กำลังส่ง อย่าปิดหน้า', async () => {
       box.inert = true;
       try {
-        await callApi('submitTest', { testId, requestId, answers: readAnswers(questions, fields) });
+        await sendWork('submitTest', { testId, requestId, answers: readAnswers(questions, fields) }, 'คำตอบ');
       } finally {
         box.inert = false;
       }

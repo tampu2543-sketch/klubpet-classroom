@@ -1,9 +1,10 @@
 // หน้าครู: สร้าง แก้ และซ่อนห้อง นำเข้าและแก้รายชื่อ และตั้งรหัสผ่านสำรองใหม่
 
 const IMPORT_COLUMNS = ['รหัสประจำตัว', 'ชื่อ', 'ชื่อเล่น', 'อีเมล', 'ชั้น/ห้อง', 'รหัสผ่าน'];
+const SAMPLE_LABEL = ' นักเรียนใหม่เป็นกลุ่มตัวอย่างของงานวิจัย (เอาออกถ้าเป็นกลุ่มทดลองใช้)';
 
 function studentsPage() {
-  return el('div', { className: 'stack' }, studentList(), importForm(), ...roomForms());
+  return el('div', { className: 'stack' }, studentList(), importForm(), addForm(), ...roomForms());
 }
 
 // บันทึกแล้ววาดหน้าใหม่จากรายชื่อที่หลังบ้านส่งกลับมา
@@ -104,6 +105,37 @@ function classForm(room) {
     el('div', { className: 'row' }, el('label', {}, 'ชื่อห้อง', name), el('label', {}, 'วิชา', subject), button, room ? hide : ''), message);
 }
 
+// เพิ่มทีละคนเข้าห้องที่เลือกอยู่ ใช้ทางเดียวกับการนำเข้าทั้งห้อง
+function addForm() {
+  const room = roster.classes.find((c) => c.classId === classId);
+  if (!room) return '';
+  const studentId = el('input', { required: true, maxLength: 20, inputMode: 'numeric', pattern: '[0-9]+', title: 'ใส่เฉพาะตัวเลข ไม่ต้องใส่ S', placeholder: 'เช่น 12345' });
+  const name = el('input', { required: true, maxLength: 100 });
+  const nickname = el('input', { maxLength: 100 });
+  const email = el('input', { type: 'email', maxLength: 100, placeholder: 'ถ้ายังไม่มี ไม่ต้องใส่' });
+  const password = el('input', { minLength: 6, maxLength: 50, autocomplete: 'off', placeholder: '6 ตัวขึ้นไป' });
+  const inSample = el('input', { type: 'checkbox', checked: true });
+  const button = el('button', { className: 'btn btn-pink' }, 'เพิ่มนักเรียน');
+  const message = el('p', { className: 'message', role: 'status' });
+  const onsubmit = (event) => {
+    event.preventDefault();
+    const old = roster.students.find((s) => s.studentId === studentId.value);
+    if (old && !confirm(`รหัส ${old.studentId} มีในระบบแล้ว คือ ${old.name}\n\nกดตกลงเพื่อใส่เข้าห้อง ${room.name} และใช้ชื่อกับชื่อเล่นที่กรอกใหม่ ส่วนรหัสผ่านยังเป็นรหัสเดิม`)) return;
+    busy(button, message, 'กำลังเพิ่ม...', () => addStudents([{ studentId: studentId.value, name: name.value, nickname: nickname.value,
+      email: email.value, className: room.name, password: password.value || randomPassword() }], inSample.checked));
+  };
+  return el('form', { className: 'panel stack', onsubmit }, el('h3', {}, `เพิ่มนักเรียนทีละคน: ห้อง ${room.name}`),
+    el('p', { className: 'muted' }, 'เด็กเข้าเว็บด้วยชื่อผู้ใช้ S ตามด้วยรหัสประจำตัว ถ้าไม่ใส่รหัสผ่าน เว็บจะสุ่มให้'),
+    el('div', { className: 'row' }, el('label', {}, 'รหัสประจำตัว (ต้องใส่)', studentId), el('label', {}, 'ชื่อ-นามสกุล (ต้องใส่)', name), el('label', {}, 'ชื่อเล่น (เว้นว่างได้)', nickname),
+      el('label', {}, 'รหัสผ่าน (เว้นว่างได้)', password), el('label', {}, 'อีเมล (เว้นว่างได้)', email)),
+    el('label', {}, inSample, SAMPLE_LABEL), el('div', {}, button), message);
+}
+
+async function addStudents(students, inSample) {
+  const { added, updated } = await saveRoster('importStudents', { rows: students, inSample });
+  showImported(students.filter((s) => added.includes(s.studentId)), updated);
+}
+
 function importForm() {
   const text = el('textarea', { rows: 6, placeholder: IMPORT_COLUMNS.join(', '), oninput: preview });
   const file = el('input', { type: 'file', accept: '.csv,.txt', onchange: async () => {
@@ -128,18 +160,15 @@ function importForm() {
     event.preventDefault();
     const students = rows.map(([studentId, name, nickname, email, className, password]) => (
       { studentId, name, nickname, email, className, password: (!isKnown(studentId) && password) || randomPassword() }));
-    busy(button, message, 'กำลังนำเข้า อย่าปิดหน้า...', async () => {
-      const { added, updated } = await saveRoster('importStudents', { rows: students, inSample: inSample.checked });
-      showImported(students.filter((s) => added.includes(s.studentId)), updated);
-    });
+    busy(button, message, 'กำลังนำเข้า อย่าปิดหน้า...', () => addStudents(students, inSample.checked));
   };
   return el('form', { className: 'panel stack', onsubmit },
-    el('h3', {}, 'นำเข้ารายชื่อ'),
+    el('h3', {}, 'นำเข้ารายชื่อทั้งห้อง'),
     el('p', { className: 'muted' }, `เลือกไฟล์ CSV หรือคัดลอกจากตารางมาวาง เรียงคอลัมน์ตามนี้: ${IMPORT_COLUMNS.join(', ')}`),
     el('div', {}, el('button', { className: 'btn btn-blue', type: 'button', onclick: () => saveCsv({ header: IMPORT_COLUMNS, rows: [] }, 'ไฟล์รายชื่อนักเรียน') }, 'ดาวน์โหลดไฟล์ตัวอย่าง')),
     el('p', { className: 'rule' }, 'กรอกหนึ่งคนต่อหนึ่งแถว เด็กเข้าเว็บด้วยชื่อผู้ใช้ S ตามด้วยรหัสประจำตัว ช่องอีเมลเว้นว่างได้ ช่องชั้น/ห้องต้องตรงกับชื่อห้องในเว็บ รหัสผ่านต้องยาว 6 ตัวขึ้นไป เว้นว่างไว้เว็บจะสุ่มให้ รหัสที่ขึ้นต้นด้วย 0 โปรแกรมตารางอาจตัด 0 ทิ้ง ให้ดูตารางตรวจทานก่อนกดนำเข้า ไฟล์ที่มีรหัสผ่านให้เก็บไว้ในที่ที่ครูเปิดได้คนเดียว'),
     file, el('label', {}, 'รายชื่อ', text),
-    el('label', {}, inSample, ' นักเรียนใหม่เป็นกลุ่มตัวอย่างของงานวิจัย (เอาออกถ้าเป็นกลุ่มทดลองใช้)'),
+    el('label', {}, inSample, SAMPLE_LABEL),
     output, button, message);
 }
 
@@ -153,7 +182,7 @@ function passwordNote([studentId, , , , , password]) {
 // แสดงรหัสครั้งเดียว ระบบเก็บแบบแปลงแล้ว เปิดดูย้อนหลังไม่ได้
 function showImported(students, updated) {
   const summary = `เพิ่มใหม่ ${students.length} คน แก้ข้อมูลเดิม ${updated} คน`;
-  const box = el('section', { className: 'panel stack' }, el('h3', {}, 'นำเข้าแล้ว'), el('p', {}, summary));
+  const box = el('section', { className: 'panel stack' }, el('h3', {}, 'บันทึกรายชื่อแล้ว'), el('p', {}, summary));
   if (students.length) {
     const cells = students.map((s) => [roster.students.find((r) => r.studentId === s.studentId).username, s.name, s.password]);
     const headers = ['ชื่อผู้ใช้', 'ชื่อ', 'รหัสผ่าน'];

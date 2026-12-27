@@ -1,4 +1,4 @@
-// หน้าครู: ส่งออกข้อมูลเป็นไฟล์ CSV และดูสถานะการสำรองข้อมูล
+// หน้าครู: ส่งออกข้อมูลเป็นไฟล์ Excel และ CSV และดูสถานะการสำรองข้อมูล
 
 // ข้อความที่ขึ้นต้นเหมือนสูตรใส่ ' นำหน้า โปรแกรมตารางจะได้ไม่รันเป็นสูตร
 function csvCell(value) {
@@ -26,25 +26,35 @@ function exportPage() {
     const withNames = names.value() === 'yes';
     const label = rooms.value() ? room.name : 'ทุกห้อง';
     const { tables } = await callApi('exportData', { classId: rooms.value(), withNames });
+    const suffix = `${label}${withNames ? ' มีชื่อ' : ''}`;
     files.replaceChildren(...(withNames ? [el('p', { className: 'rule' }, 'ไฟล์ชุดนี้มีชื่อเด็ก เก็บไว้กับครูเท่านั้น')] : []),
-      ...tables.map((t) => el('div', { className: 'row spread question' }, el('span', {}, el('b', {}, t.name), ` · ${t.rows.length} แถว`),
-        el('button', { className: 'btn btn-blue', type: 'button', onclick: () => saveCsv(t, `${t.name} ${label}${withNames ? ' มีชื่อ' : ''}`) }, 'ดาวน์โหลด'))));
-  }) }, 'สร้างไฟล์ตาราง');
+      el('div', { className: 'question stack' }, el('b', {}, 'ไฟล์ Excel จัดรูปแบบแล้ว'),
+        el('small', {}, `รวม ${tables.length} ตารางไว้ในไฟล์เดียว แยกแท็บ เปิดได้ทั้ง Excel และ Google ชีต`),
+        el('div', {}, el('button', { className: 'btn btn-blue', type: 'button', onclick: () => saveFile(toXlsx(tables, label), `ข้อมูลห้องเรียน ${suffix}.xlsx`) }, 'ดาวน์โหลดไฟล์ Excel'))),
+      el('details', { className: 'question' }, el('summary', {}, 'ไฟล์ CSV แยกตาราง สำหรับโปรแกรมสถิติ'),
+        table(['ตาราง', 'จำนวนแถว', ''], tables.map((t) => [t.name, String(t.rows.length),
+          el('button', { className: 'btn', type: 'button', onclick: () => saveCsv(t, `${t.name} ${suffix}`) }, 'ดาวน์โหลด CSV')]))));
+  }) }, 'สร้างไฟล์');
   const clear = () => files.replaceChildren(); // เปลี่ยนตัวเลือกแล้วต้องสร้างใหม่ ไฟล์จะได้ตรงกับที่เลือก
 
   return el('div', { className: 'stack' },
     el('section', { className: 'panel stack', onchange: clear }, el('h3', {}, 'ส่งออกข้อมูลสำหรับวิเคราะห์'),
-      el('div', {}, el('b', {}, 'ระบุตัวนักเรียนด้วย'), names.box, el('small', {}, 'ค่าเริ่มต้นคือรหัสวิจัย เช่น S01 เพื่อให้ไฟล์ไม่มีชื่อเด็ก')),
-      el('div', {}, el('b', {}, 'ห้อง'), rooms.box),
-      el('p', { className: 'muted' }, 'ช่องว่าง = ยังไม่มีข้อมูล ระบบไม่เติม 0 แทน · กลุ่มตัวอย่าง 1 = ใช่ 0 = ไม่ใช่ · บันทึกการสังเกตและเหตุผลที่ปลดล็อกส่งออกตามที่ครูพิมพ์ ถ้าพิมพ์ชื่อเด็กไว้ ชื่อจะติดไปในไฟล์'),
-      el('div', {}, make), message, files),
+      el('div', { className: 'stack step-box' }, el('b', {}, '1. ระบุตัวนักเรียนด้วย'), names.box, el('small', {}, 'ค่าเริ่มต้นคือรหัสวิจัย เช่น S01 เพื่อให้ไฟล์ไม่มีชื่อเด็ก')),
+      el('div', { className: 'stack step-box' }, el('b', {}, '2. ห้อง'), rooms.box),
+      el('div', { className: 'stack step-box' }, el('b', {}, '3. สร้างไฟล์แล้วดาวน์โหลด'), el('div', {}, make)), message, files,
+      el('ul', { className: 'muted' }, el('li', {}, 'ช่องว่าง = ยังไม่มีข้อมูล ระบบไม่เติม 0 แทน'), el('li', {}, 'กลุ่มตัวอย่าง 1 = ใช่ 0 = ไม่ใช่'),
+        el('li', {}, 'บันทึกการสังเกตและเหตุผลที่ปลดล็อกส่งออกตามที่ครูพิมพ์ ถ้าพิมพ์ชื่อเด็กไว้ ชื่อจะติดไปในไฟล์'))),
     backupPanel());
 }
 
-function saveCsv(data, name) {
-  const url = URL.createObjectURL(new Blob([toCsv(data)], { type: 'text/csv' }));
-  el('a', { href: url, download: name.replace(/[\\/:*?"<>|]/g, '-') + '.csv' }).click();
+function saveFile(blob, name) {
+  const url = URL.createObjectURL(blob);
+  el('a', { href: url, download: name.replace(/[\\/:*?"<>|]/g, '-') }).click();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+function saveCsv(data, name) {
+  saveFile(new Blob([toCsv(data)], { type: 'text/csv' }), name + '.csv');
 }
 
 const DAY_AND_HALF = 36 * 3600 * 1000;

@@ -247,12 +247,21 @@ summary { cursor: pointer; font-weight: 600; min-height: 44px; align-content: ce
 
 @keyframes turn { to { transform: rotate(360deg); } }
 
-/* ดาวเมื่อทำเสร็จ */
-.cheer { display: flex; gap: 6px; }
-.cheer .star { width: 44px; height: 44px; animation: pop .5s cubic-bezier(.3, 1.6, .6, 1) both; }
-.cheer .star:nth-child(2) { animation-delay: .2s; }
-.cheer .star:nth-child(3) { animation-delay: .4s; }
-@keyframes pop { from { transform: scale(0) rotate(-40deg); opacity: 0; } }
+/* ฉลองเมื่อทำเสร็จ: เครื่องหมายถูกเด้ง แล้วจุดสีกระจายออก รวมราวหนึ่งวินาที */
+.cheer { position: relative; display: grid; place-items: center; width: 64px; height: 64px; margin: 18px 24px; border-radius: 50%; background: #2E8546; color: #fff; font-size: 38px; font-weight: 700; line-height: 1; animation: pop .4s cubic-bezier(.3, 1.6, .6, 1); }
+.cheer i { position: absolute; width: 10px; height: 10px; border-radius: 50%; background: var(--pink); opacity: 0; animation: scatter .7s .3s ease-out; }
+.cheer i:nth-child(3n) { background: var(--blue); }
+.cheer i:nth-child(3n + 1) { background: #E9A23B; }
+.cheer i:nth-child(1) { --turn: 0deg; }
+.cheer i:nth-child(2) { --turn: 45deg; }
+.cheer i:nth-child(3) { --turn: 90deg; }
+.cheer i:nth-child(4) { --turn: 135deg; }
+.cheer i:nth-child(5) { --turn: 180deg; }
+.cheer i:nth-child(6) { --turn: 225deg; }
+.cheer i:nth-child(7) { --turn: 270deg; }
+.cheer i:nth-child(8) { --turn: 315deg; }
+@keyframes pop { from { transform: scale(0); } }
+@keyframes scatter { from { transform: rotate(var(--turn)) translateY(-28px); opacity: 1; } to { transform: rotate(var(--turn)) translateY(-54px); opacity: 0; } }
 
 /* ข้อที่ยังไม่ได้ตอบ */
 .blank { border: 2px dashed var(--pink-dark); }

@@ -16,7 +16,7 @@ function testCard(test, i, page) {
   return el('article', { className: 'panel stack' },
     el('div', { className: 'topic-top' }, el('span', { className: 'num-badge' }, String(i + 1)),
       el('div', {}, el('h3', {}, test.title), el('small', {}, `${test.questions} ข้อ · ${done ? `ทำไปแล้ว ${test.attempts} ครั้ง` : 'ยังไม่เคยทำ'}`))),
-    done ? el('p', { className: 'got' }, star(), PRAISE) : '',
+    done ? el('p', { className: 'right' }, '✓ ' + PRAISE) : '',
     started ? el('p', {}, 'มีคำตอบที่ทำค้างไว้') : '',
     testButtons(test, page, started));
 }

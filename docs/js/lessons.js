@@ -16,8 +16,12 @@ function star() {
   return holder;
 }
 
-// ดาวเด้งครั้งเดียวเมื่อทำเสร็จ
-const cheer = () => el('span', { className: 'cheer' }, star(), star(), star());
+// เครื่องหมายถูกเด้งครั้งเดียวเมื่อทำเสร็จ ไม่ใช้ดาว เพราะดาวคือดาวที่ได้จริง
+function cheer() {
+  const box = el('span', { className: 'cheer' }, '✓', ...Array.from({ length: 8 }, () => el('i')));
+  box.setAttribute('aria-hidden', 'true');
+  return box;
+}
 
 function bar(part, total) {
   const fill = el('span');

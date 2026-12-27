@@ -23,19 +23,37 @@ let user = null;
 let roster = { classes: [], students: [] }; // ใช้เฉพาะหน้าครู
 let classId = '';
 let leavePage = () => {}; // หน้าที่มีงานค้างตั้งไว้ เพื่อบันทึกก่อนเปลี่ยนหน้า
+let unsaved = () => false; // หน้าที่ต้องกดบันทึกเองตั้งไว้: true = ถามก่อนทิ้ง, 'auto' = หน้านั้นบันทึกให้เองตอนออก
+let shownHash = '';
+
+// ถามครั้งเดียว ตอบว่าออกแล้วถือว่าทิ้งงานที่ค้าง
+function canLeave() {
+  if (unsaved() === true && !confirm('มีงานที่ยังไม่ได้บันทึก ถ้าออกตอนนี้จะหายไป\n\nกดตกลงเพื่อออก หรือกดยกเลิกเพื่อกลับไปบันทึก')) return false;
+  unsaved = () => false;
+  return true;
+}
+
+function changePage() {
+  if (canLeave()) {
+    render();
+    scrollTo(0, 0);
+  } else history.replaceState(null, '', location.pathname + location.search + shownHash);
+}
 
 function showLogin(message = '') {
+  $('opening').hidden = true;
+  sessionStorage.removeItem(TOKEN_KEY);
+  $('app').hidden = true;
+  $('login').hidden = false;
+  showGoogleButton();
+  const keep = unsaved(); // หมดเวลาระหว่างพิมพ์ เก็บหน้าไว้ให้ครูคนเดิมกลับมาบันทึก
+  say($('login-message'), 'bad', message + (keep ? '\nงานที่พิมพ์ค้างไว้ยังอยู่ ล็อกอินแล้วกดบันทึกอีกครั้ง' : ''));
+  if (keep) return;
   closePage();
   user = null;
   roster = { classes: [], students: [] };
   lastReplies.clear();
-  $('opening').hidden = true;
-  sessionStorage.removeItem(TOKEN_KEY);
   $('page').replaceChildren();
-  $('app').hidden = true;
-  $('login').hidden = false;
-  say($('login-message'), 'bad', message);
-  showGoogleButton();
 }
 
 // ประมาณจากข้อมูลเบราว์เซอร์ แท็บเล็ตหลายรุ่นแจ้งตัวเป็นคอม จึงดูจอสัมผัสด้วย
@@ -61,6 +79,11 @@ async function login(action, data) {
 }
 
 function openApp({ roster: list, ...profile }) {
+  const resume = unsaved() && user?.role === 'teacher' && profile.role === 'teacher';
+  if (!resume) {
+    roster = { classes: [], students: [] };
+    lastReplies.clear();
+  }
   user = profile;
   if (list) setRoster(list);
   $('opening').hidden = true;
@@ -71,7 +94,7 @@ function openApp({ roster: list, ...profile }) {
   $('user-name').textContent = user.role === 'teacher' ? 'คุณครู' : user.nickname || user.name;
   $('user-role').textContent = user.role === 'teacher' ? 'ผู้สอน' : 'นักเรียน';
   $('room-line').textContent = ['วิทยาการคำนวณ', ...(user.classes || [])].join(' · ');
-  render();
+  if (!resume) render();
 }
 
 function setRoster(list) {
@@ -84,33 +107,43 @@ function closePage() {
   leavePage = () => {};
 }
 
-function logout() {
+async function logout() {
+  if (!canLeave()) return;
+  const token = sessionStorage.getItem(TOKEN_KEY);
   closePage();
-  callApi('logout').catch(() => {});
   if (googleReady) google.accounts.id.disableAutoSelect();
   history.replaceState(null, '', location.pathname + location.search); // คนต่อไปที่ใช้เครื่องนี้จะได้เริ่มที่หน้าแรก
   showLogin();
+  await scoreSaves; // คะแนนที่กำลังบันทึกยังต้องใช้เซสชันนี้
+  callApi('logout', {}, token).catch(() => {});
 }
 
 function render() {
   if (!user) return;
   closePage();
+  unsaved = () => false;
+  shownHash = location.hash;
   const menu = MENUS[user.role];
   const [page, topicId] = location.hash.slice(1).split('/');
   const inLesson = page === 'lesson' && topicId; // หน้าเรียนอยู่ใต้เมนูบทเรียน ครูเปิดจากหน้าจัดการเรื่องเรียน
   const menuId = !inLesson ? page : user.role === 'teacher' ? 'manage' : 'lessons';
   const current = menu.find(([id]) => id === menuId) || menu[0];
   $('menu').replaceChildren(...menu.map(([id, label], i) => {
-    const link = el('a', { href: '#' + id }, user.role === 'student' ? icon(id) : el('span', {}, String(i + 1)), label);
+    const link = el('a', { href: '#' + id, onclick: () => { if (location.hash === '#' + id) changePage(); } }, user.role === 'student' ? icon(id) : el('span', {}, String(i + 1)), label);
     if (id === current[0]) link.setAttribute('aria-current', 'page');
     return link;
   }));
   if (inLesson) $('page').replaceChildren(lessonPage(topicId));
-  else $('page').replaceChildren(...(user.role === 'teacher' ? [classPicker(current[1])] : []), current[2]());
+  else $('page').replaceChildren(...(user.role === 'teacher' ? [classPicker(current[1], ['manage', 'rubric'].includes(current[0]))] : []), current[2]());
 }
 
-function classPicker(title) {
-  const select = el('select', { onchange: () => { classId = select.value; render(); } },
+function classPicker(title, forAllClasses) {
+  if (forAllClasses) return el('div', { className: 'row spread' }, el('h2', {}, title), el('span', { className: 'muted' }, 'ใช้ร่วมกันทุกห้อง'));
+  const select = el('select', { onchange: () => {
+    if (!canLeave()) { select.value = classId; return; }
+    classId = select.value;
+    render();
+  } },
     ...roster.classes.map((c) => el('option', { value: c.classId }, `${c.name} · ${c.subject}`)));
   select.value = classId;
   select.setAttribute('aria-label', 'เลือกห้อง');
@@ -159,7 +192,8 @@ function start() {
   updatePage();
   $('env').hidden = ENV !== 'test';
   $('logout').addEventListener('click', logout);
-  window.addEventListener('hashchange', render);
+  window.addEventListener('hashchange', changePage);
+  window.addEventListener('beforeunload', (event) => { if (unsaved()) event.preventDefault(); });
   $('password-form').addEventListener('submit', (event) => {
     event.preventDefault();
     const form = event.target;

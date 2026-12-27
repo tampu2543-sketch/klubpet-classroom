@@ -90,7 +90,7 @@ export function system({ name = 'ห้องเรียนออนไลน�
   };
   const context = vm.createContext({
     console: { error(e) { system.lastError = e; }, log() {} },
-    CacheService: { getScriptCache: () => ({ get: (k) => cache.get(k) ?? null, put: (k, v) => cache.set(k, String(v)), remove: (k) => cache.delete(k),
+    CacheService: { getScriptCache: () => ({ get: (k) => { hooks.gets = (hooks.gets || 0) + 1; return cache.get(k) ?? null; }, put: (k, v) => cache.set(k, String(v)), remove: (k) => cache.delete(k),
       getAll: (keys) => Object.fromEntries(keys.filter((k) => cache.has(k)).map((k) => [k, cache.get(k)])), putAll: (all) => Object.entries(all).forEach(([k, v]) => cache.set(k, v)), removeAll: (keys) => keys.forEach((k) => cache.delete(k)) }) },
     ContentService: { MimeType: {}, createTextOutput: (text) => ({ setMimeType: () => text }) },
     DriveApp: {
@@ -98,7 +98,7 @@ export function system({ name = 'ห้องเรียนออนไลน�
       getRootFolder: () => folder('root'),
       getFileById: (id) => driveFile(id, dbs.get(id)?.getName()),
     },
-    LockService: { getScriptLock: () => ({ tryLock() { if (lock.held) return false; hooks.beforeLock?.(); lock.held = true; return true; }, waitLock() { if (lock.held) throw new Error('ล็อกซ้อนล็อก'); lock.held = true; }, releaseLock() { lock.held = false; } }) },
+    LockService: { getScriptLock: () => ({ tryLock() { if (lock.held) return false; hooks.beforeLock?.(); lock.held = true; return true; }, waitLock() { hooks.beforeWait?.(); if (lock.held) throw new Error('ล็อกซ้อนล็อก'); lock.held = true; }, releaseLock() { lock.held = false; } }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props.get(k) ?? null, setProperty: (k, v) => props.set(k, v) }) },
     SpreadsheetApp: { openById: (id) => dbs.get(id), flush() { if (unsaved) hooks.onFlush?.(); unsaved = false; } },
     Sheets: { Spreadsheets: { Values: { batchGet: (id, { ranges }) => {

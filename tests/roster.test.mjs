@@ -91,6 +91,14 @@ test('หนึ่งคำขออ่านชีตครั้งเดี�
   assert.equal(room.run('batchFailed'), true);
 });
 
+test('หนึ่งคำขอถามแคชของแต่ละแท็บครั้งเดียว', () => {
+  const room = withVideo();
+  room.asTeacher('topics');
+  room.hooks.gets = 0;
+  room.asTeacher('topics');
+  assert.ok(room.hooks.gets <= 7, 'ถามแคช ' + room.hooks.gets + ' ครั้ง');
+});
+
 test('ส่งงานแล้วได้หน้าเรียนล่าสุดกลับมาเลย ตรงกับที่เปิดใหม่', () => {
   const room = withVideo();
   const reply = room.send(room.kids[0], room.missionOf('T0'), SB3);

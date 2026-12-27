@@ -46,7 +46,7 @@ function watch(req, user) {
       round: positive(e.round),
     }));
 
-  // หาแถวก่อนล็อก แถวไม่เคยถูกลบหรือสลับ ล็อกจึงสั้น
+  // หาแถวก่อนล็อก แถวไม่เคยถูกลบหรือสลับ ในล็อกจึงอ่านใหม่เฉพาะแถวนี้ เพราะอีกคำขอของคนเดียวกันอาจเพิ่งเขียน
   let rows = readTable('VideoProgress');
   let index = rows.findIndex(isMine);
   if (index < 0) requireClip(video, user);
@@ -54,7 +54,7 @@ function watch(req, user) {
     if (index < 0) {
       rows = readTable('VideoProgress');
       index = rows.findIndex(isMine);
-    }
+    } else rows[index] = readRow('VideoProgress', index + 2);
     const merged = mergeWatch(rows[index], req.state || {}, video, user.studentId, now, events[0]);
     if (index < 0) appendRows('VideoProgress', [merged]);
     else writeRows('VideoProgress', index + 2, [merged]);

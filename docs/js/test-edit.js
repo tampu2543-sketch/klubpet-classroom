@@ -6,18 +6,20 @@ let testTab = 0;
 function testManagePage() {
   return loadPage(async (page) => {
     let latest = await callApi('testList');
-    const show = (testId, reply = latest) => {
+    const show = (testId, reply = latest, note = '') => {
       if (!page.isConnected) return;
+      unsaved = () => false;
       latest = reply;
       const { units, tests } = latest;
       const test = tests.find((t) => t.testId === testId) || { testId: '', unitId: units[0].unitId, title: '', published: false, learners: 0, questions: [emptyQuestion()] };
       openedTest = test.testId;
-      const row = (t, label, status) => el('button', { type: 'button', className: 'topic-row' + (t === openedTest ? ' on' : ''), onclick: () => show(t) }, el('span', {}, label), status);
+      const row = (t, label, status) => el('button', { type: 'button', className: 'topic-row' + (t === openedTest ? ' on' : ''), onclick: () => { if (canLeave()) show(t); } }, el('span', {}, label), status);
       const list = el('section', { className: 'panel stack' }, el('h3', {}, 'แบบทดสอบทั้งหมด'),
         ...tests.map((t) => row(t.testId, `${t.title} (${t.questions.length} ข้อ)`, pill(t.published ? ['เผยแพร่แล้ว', 'p-ok'] : ['ฉบับร่าง', 'p-todo']))),
         row('', '+ สร้างแบบทดสอบใหม่', ''), ENV === 'test' ? sampleTestButton(show) : '');
       const box = el('div', { className: 'stack' });
-      const open = () => box.replaceChildren(testTab && test.testId ? resultView(test) : testEditor(test, units, show));
+      const editor = testEditor(test, units, show, note); // สร้างครั้งเดียว สลับไปดูผลแล้วกลับมา ข้อที่พิมพ์ค้างยังอยู่
+      const open = () => box.replaceChildren(testTab && test.testId ? resultView(test) : editor);
       const tabs = test.testId ? choiceButtons([[0, 'ข้อสอบ'], [1, 'ผลของห้อง']], testTab, (i) => { testTab = i; open(); }) : '';
       open();
       page.replaceChildren(el('div', { className: 'manage' }, list, el('div', { className: 'stack' }, tabs, box)));
@@ -35,18 +37,19 @@ function sampleTestButton(show) {
   return el('div', { className: 'rule stack' }, el('small', {}, 'เฉพาะระบบทดลอง'), button, message);
 }
 
-function testEditor(test, units, show) {
+function testEditor(test, units, show, note) {
   const questions = test.questions.map((q) => ({ ...q, options: [...q.options] }));
   const title = el('input', { value: test.title, required: true, maxLength: 100 });
   const unit = el('select', {}, ...units.map((u) => el('option', { value: u.unitId }, u.title)));
   unit.value = test.unitId;
   const published = el('input', { type: 'checkbox', checked: test.published });
-  const message = el('p', { className: 'message', role: 'status' });
+  const message = el('p', { className: 'message', role: 'status' }, note);
   const save = el('button', { className: 'btn btn-pink' }, 'บันทึก');
   const rows = el('div');
   let confirmed = false;
   const changed = () => {
     confirmed = false;
+    unsaved = () => true;
     save.textContent = 'บันทึก';
     message.textContent = 'มีการแก้ที่ยังไม่ได้บันทึก';
   };
@@ -62,13 +65,13 @@ function testEditor(test, units, show) {
         save.textContent = 'ยืนยันการเปลี่ยน';
         return `มีนักเรียนทำแบบทดสอบนี้แล้ว ${reply.learners} คน ถ้าแก้ข้อสอบ คะแนนครั้งแรกของแต่ละคนจะมาจากข้อสอบไม่เหมือนกัน ผลเดิมยังเก็บไว้ กดยืนยันถ้าต้องการเปลี่ยน`;
       }
-      show(reply.testId, reply);
+      show(reply.testId, reply, savedNote(published.checked ? 'บันทึกแล้ว นักเรียนทำได้เลย' : 'บันทึกแล้ว เป็นฉบับร่าง นักเรียนยังไม่เห็น'));
     });
   };
   return el('form', { className: 'panel stack', onsubmit, oninput: changed },
     el('div', { className: 'row spread' }, el('h2', {}, test.title || 'แบบทดสอบใหม่'), test.learners ? el('small', {}, `มีคนทำแล้ว ${test.learners} คน`) : ''),
     el('label', {}, 'ชื่อแบบทดสอบ', title), el('label', {}, 'หน่วยการเรียนรู้', unit), rows,
-    el('label', {}, published, ' เผยแพร่ให้นักเรียนทำ'), message, el('div', {}, save));
+    el('label', {}, published, ' เผยแพร่ให้นักเรียนทำ'), el('div', { className: 'save-bar' }, save, message));
 }
 
 function resultView(test) {

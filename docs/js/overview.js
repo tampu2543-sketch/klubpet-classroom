@@ -27,9 +27,18 @@ function stuckAt(topics, student) {
   return `${isTask(topics[i]) ? topics[i].title : 'ตอน ' + topics[i].sort}: ${missing}`;
 }
 
+const notStarted = (student) => student.topics.every((t) => ['new', 'locked', 'draft'].includes(t.state));
+
+// ตำแหน่งของคนที่ไม่ได้ค้าง: ยังไม่เริ่มเลย กำลังจะขึ้นเรื่องใหม่ หรือจบครบแล้ว
+function restingAt(topics, student) {
+  if (notStarted(student)) return 'ยังไม่เริ่มเรียน';
+  const i = student.topics.findIndex((t) => t.state === 'new');
+  return i < 0 ? 'จบทุกเรื่องที่เปิดแล้ว' : `ต่อไป ${isTask(topics[i]) ? topics[i].title : 'ตอน ' + topics[i].sort}`;
+}
+
 function overviewPage() {
-  if (!classStudents().length) return el('p', { className: 'panel' }, 'ยังไม่มีนักเรียนในห้องนี้');
-  return loadPage((page) => showLatest('overview', { classId }, ({ topics, students }) => {
+  if (!classStudents().length) return noStudents();
+  return loadPage((page) => showLatest('overview', { classId }, ({ topics, students, waiting = [] }) => {
     const { onlySample, fullScore, e1, e2, passed } = classSummary(topics, students);
     const people = (check) => `${students.filter(check).length} จาก ${students.length} คน`;
     const allOpened = (check) => (s) => {
@@ -53,9 +62,16 @@ function overviewPage() {
       const points = s.scores.filter((score) => score !== '');
       return !points.length ? '-' : `${sum(points)}${points.length < s.scores.length ? ` (มี ${points.length}/${s.scores.length} ตอน)` : ''}`;
     };
+    const total = sum(waiting);
+    const view = table(['นักเรียน', 'ความคืบหน้า', 'อยู่ที่', 'นาทีดูรวม', 'ดูซ้ำ', `E1 (${fullScore})`, `โครงงาน (${E2_FULL})`],
+      students.map((s) => [el('a', { href: '#student/' + s.studentId, className: 'name-link' }, names.get(s.studentId).name + (onlySample && !s.inSample ? ' *' : ''), el('small', {}, s.studentId)), cells(s),
+        stuckAt(topics, s) ? el('b', {}, stuckAt(topics, s)) : el('small', {}, restingAt(topics, s)), minutes(s.watchedSec), String(s.repeats), e1Text(s),
+        s.project === '' ? '-' : `${s.project} ${s.project >= PASS_RUBRIC ? 'ผ่าน' : 'ยังไม่ผ่าน'}`]));
+    view.classList.add('wide-names');
     page.replaceChildren(
+      el('div', { className: 'panel row waiting' }, el('b', {}, total ? `มีชิ้นงานรอตรวจ ${total} ชิ้น` : '✓ ไม่มีชิ้นงานค้างตรวจ'),
+        ...topics.flatMap((t, i) => (waiting[i] ? [linkButton('#grade/' + t.topicId, `ตรวจ${isTask(t) ? t.title : 'ตอน ' + t.sort} (${waiting[i]})`, 'btn-blue')] : []))),
       el('div', { className: 'stats' },
-        stat('นักเรียนทั้งหมด', `${students.length} คน`),
         stat('ดูวิดีโอที่เปิดแล้วครบรอบแรก', people(allOpened({ of: (t) => t.hasVideo, ok: (t) => t.learned }))),
         stat('ค้างอยู่ที่เรื่องไหนสักเรื่อง', people((s) => stuckAt(topics, s))),
         stat('ส่งชิ้นงานฝึกปฏิบัติที่เปิดแล้วครบ', people(allOpened({ of: (t) => t.kind === 'practice', ok: (t) => t.sent })))),
@@ -64,9 +80,9 @@ function overviewPage() {
         averageStat('E2 ค่าเฉลี่ยห้อง', e2, 'คะแนนโครงงาน'),
         stat(`ได้ ${PASS_RUBRIC}/${E2_FULL} ขึ้นไป (ครูดู ไม่ใช้ในวิจัย)`, `${passed} จาก ${e2.scored} คน`)),
       onlySample ? el('small', {}, 'ค่าเฉลี่ยและจำนวนคนผ่านคิดเฉพาะกลุ่มตัวอย่าง (* = อยู่นอกกลุ่มตัวอย่าง)') : '',
-      table(['รหัส', 'นักเรียน', 'ความคืบหน้า', 'ค้างอยู่ที่', 'นาทีดูรวม', 'ดูซ้ำ', `E1 (${fullScore})`, `โครงงาน (${E2_FULL})`],
-        students.map((s) => [s.studentId, names.get(s.studentId).name + (onlySample && !s.inSample ? ' *' : ''), cells(s), stuckAt(topics, s) || '-', minutes(s.watchedSec), String(s.repeats), e1Text(s),
-          s.project === '' ? '-' : `${s.project} ${s.project >= PASS_RUBRIC ? 'ผ่าน' : 'ยังไม่ผ่าน'}`])),
-      el('p', { className: 'muted' }, 'เขียว = ดูวิดีโอจบรอบแรกหรืออ่านแล้ว · น้ำเงิน = กำลังเรียน · ขาว = ยังไม่เริ่ม · ก = ชิ้นงานก่อนเรียน · ★ = โครงงาน'));
+      rowFilter(view, students.map((s) => ({ ...names.get(s.studentId), stuck: !!stuckAt(topics, s), idle: notStarted(s) })),
+        [['ทุกคน', () => true], ['ค้างอยู่', (s) => s.stuck], ['ยังไม่เริ่มเรียน', (s) => s.idle]]),
+      el('p', { className: 'muted' }, 'เขียว = ดูวิดีโอจบรอบแรกหรืออ่านแล้ว · น้ำเงิน = กำลังเรียน · ขาว = ยังไม่เริ่ม · ก = ชิ้นงานก่อนเรียน · ★ = โครงงาน'),
+      view);
   }));
 }

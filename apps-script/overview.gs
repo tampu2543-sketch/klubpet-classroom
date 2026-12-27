@@ -20,6 +20,7 @@ function overview(classId) {
   const project = topics.find((t) => t.kind === 'project');
 
   return {
+    waiting: waitingCounts(topics, classId),
     topics: topics.map((t) => ({ topicId: t.topic_id, kind: t.kind, sort: t.sort, title: t.title, hasVideo: t.has_video === true, fullScore: t.full_score })),
     students: readTable('Enrollments').filter((e) => e.class_id === classId && students.has(String(e.student_id))).map((e) => {
       const id = String(e.student_id);

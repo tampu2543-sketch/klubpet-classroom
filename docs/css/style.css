@@ -311,6 +311,44 @@ form[tabindex]:focus, .panel[tabindex]:focus { outline: none; } /* โฟกั�
 [data-role=student] button.pill { font-size: 14px; }
 [data-role=student] .nav a { font-size: 17px; }
 
+/* หน้าครู */
+.saved { display: inline-block; color: #1E6B37; animation: saved .25s ease-out; }
+@keyframes saved { from { transform: translateY(6px); } }
+.score-status { position: sticky; top: 0; z-index: 1; align-items: center; margin: 0 -16px; padding: 8px 16px; background: var(--paper); border-bottom: 2px solid var(--line); }
+.save-bar { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 -16px -16px; padding: 10px 16px 14px; background: var(--paper); border-top: 2px solid var(--line); border-radius: 0 0 12px 12px; }
+.save-bar .message { flex: 1 1 200px; }
+form:has(.screen:not([hidden])) .save-bar { position: static; } /* ระหว่างอ่านความยาวคลิป ห้ามทับตัวเล่นยูทูบ */
+.student-list { position: relative; }
+h2[tabindex] { outline: 0; scroll-margin-top: 60px; }
+@media (max-width: 699px) {
+  .student-list { max-height: 240px; }
+}
+@media (min-width: 700px) {
+  .grade { grid-template-columns: 230px minmax(0, 1fr); }
+}
+@media (min-width: 900px) {
+  .grade { grid-template-columns: 290px minmax(0, 1fr); }
+  .nav { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; } /* หน้ายาวก็เปลี่ยนเมนูได้โดยไม่ต้องเลื่อนกลับขึ้นไป */
+}
+.filter { align-items: center; }
+.filter > input { flex: 1 1 220px; width: auto; }
+.waiting { align-items: center; }
+.waiting b { font-size: 20px; margin-right: auto; }
+.name-link { display: block; color: var(--blue-dark); font-weight: 600; }
+.name-link small { display: block; font-weight: 400; }
+.wide-names :is(th, td):first-child { position: sticky; left: 0; background: var(--paper); white-space: normal; min-width: 150px; }
+.wide-names th:first-child { background: #F3E4C6; }
+.rules { padding-left: 30px; }
+.person small { display: block; }
+.actions { display: flex; gap: 8px; }
+.form-cell { padding: 16px; background: #EAF5FE; white-space: normal; }
+@media (max-width: 699px) { /* มือถือ: เหลือช่องที่ใช้หาเด็ก ปุ่มจะได้อยู่ในจอ */
+  .people :is(th, td):is(:nth-child(1):not(.form-cell), :nth-child(4)) { display: none; }
+  .people :is(th, td) { padding: 8px 6px; white-space: normal; overflow-wrap: anywhere; }
+  .actions { flex-direction: column; }
+  .actions .btn { padding: 8px 10px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, ::before { animation: none !important; transition: none !important; }
 }

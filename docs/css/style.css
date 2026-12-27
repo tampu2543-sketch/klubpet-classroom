@@ -232,7 +232,7 @@ summary { cursor: pointer; font-weight: 600; min-height: 44px; align-content: ce
 /* ข้อความรอ สำเร็จ และไม่สำเร็จ ต่างกันทั้งสีและเครื่องหมาย */
 :is([data-role=student] .message, #opening, #login-message)[data-state]:not(:empty) { justify-self: start; padding: 8px 14px; border: 2px solid; border-radius: 12px; }
 :is([data-role=student] .message, #opening, #login-message)[data-state]:not(:empty)::before { display: inline-block; margin-right: 8px; font-weight: 700; }
-:is([data-role=student] .message, #opening, #login-message)[data-state=wait] { background: #EAF5FE; color: #14588C; }
+:is([data-role=student] .message, #opening, #login-message):is([data-state=wait], [data-state=next]) { background: #EAF5FE; color: #14588C; }
 :is([data-role=student] .message, #opening, #login-message)[data-state=ok] { background: #DDF3E3; color: #1E6B37; }
 :is([data-role=student] .message, #opening, #login-message)[data-state=bad] { background: #FDEEF5; color: var(--pink-dark); }
 :is([data-role=student] .message, #opening, #login-message)[data-state=ok]:not(:empty)::before { content: '✓'; }

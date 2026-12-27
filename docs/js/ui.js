@@ -34,7 +34,7 @@ async function waitFor(work, message, text) {
   }
 }
 
-// state: wait กำลังรอ, bad ไม่สำเร็จ, ok สำเร็จ
+// state: wait กำลังรอ, next ยังต้องทำต่อ, bad ไม่สำเร็จ, ok สำเร็จ
 function say(message, state, text) {
   message.dataset.state = state;
   message.replaceChildren(text);

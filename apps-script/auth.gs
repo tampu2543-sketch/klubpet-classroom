@@ -25,7 +25,7 @@ function loginPassword(req) {
 
   if (!student || !student.password_hash || hashPassword(req.password, student.password_salt) !== student.password_hash) {
     cache.put(wrongKey, String(wrong + 1), WRONG_PASSWORD_SECONDS);
-    throw userError('ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง');
+    throw userError('ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง ไม่เป็นไรนะ ลองพิมพ์ใหม่ช้า ๆ');
   }
   cache.remove(wrongKey);
   return startStudentSession(student, student.email, req);
@@ -74,7 +74,7 @@ function requireUser(token) {
   const user = JSON.parse(cache.get('session_' + token) || 'null');
   // ครูตั้งรหัสใหม่แล้ว เซสชันเดิมของนักเรียนคนนั้นใช้ไม่ได้
   if (!user || (user.studentId && Number(cache.get('reset_' + user.studentId)) >= user.at)) {
-    const err = userError('หมดเวลาใช้งาน กรุณาล็อกอินใหม่');
+    const err = userError('หมดเวลาใช้งาน เข้าสู่ระบบอีกครั้งนะ');
     err.expired = true;
     throw err;
   }

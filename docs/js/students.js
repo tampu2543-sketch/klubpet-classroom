@@ -27,7 +27,10 @@ function studentsPage() {
   const page = el('div', { className: 'stack', oninput: (event) => event.target.form?.classList.add('typed') },
     hasRoom ? choiceButtons(names, studentTab, open) : el('p', { className: 'panel' }, 'เริ่มจากสร้างห้องก่อน แล้วจึงเพิ่มนักเรียน'),
     note ? el('p', { role: 'status' }, note) : '', newAccounts.length ? accountBox() : '', ...tabs);
-  unsaved = () => !!page.querySelector('form.typed') || !accountsCopied;
+  unsaved = () => {
+    const typed = !!page.querySelector('form.typed');
+    return accountsCopied ? typed : `รหัสผ่านใหม่ ${newAccounts.length} คนยังไม่ได้คัดลอก ออกแล้วเปิดดูอีกไม่ได้${typed ? '\nและมีข้อมูลที่พิมพ์ไว้แต่ยังไม่ได้บันทึก' : ''}`;
+  };
   return page;
 }
 

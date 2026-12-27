@@ -23,12 +23,14 @@ let user = null;
 let roster = { classes: [], students: [] }; // ใช้เฉพาะหน้าครู
 let classId = '';
 let leavePage = () => {}; // หน้าที่มีงานค้างตั้งไว้ เพื่อบันทึกก่อนเปลี่ยนหน้า
-let unsaved = () => false; // หน้าที่ต้องกดบันทึกเองตั้งไว้: true = ถามก่อนทิ้ง, 'auto' = หน้านั้นบันทึกให้เองตอนออก
+let unsaved = () => false; // หน้าที่ต้องกดบันทึกเองตั้งไว้: true หรือข้อความ = ถามก่อนทิ้ง, 'auto' = หน้านั้นบันทึกให้เองตอนออก
 let shownHash = '';
 
 // ถามครั้งเดียว ตอบว่าออกแล้วถือว่าทิ้งงานที่ค้าง
 function canLeave() {
-  if (unsaved() === true && !confirm('มีงานที่ยังไม่ได้บันทึก ถ้าออกตอนนี้จะหายไป\n\nกดตกลงเพื่อออก หรือกดยกเลิกเพื่อกลับไปบันทึก')) return false;
+  const left = unsaved();
+  const question = left === true ? 'มีงานที่ยังไม่ได้บันทึก ถ้าออกตอนนี้จะหายไป' : left;
+  if (left && left !== 'auto' && !confirm(question + '\n\nกดตกลงเพื่อออก หรือกดยกเลิกเพื่ออยู่หน้านี้ต่อ')) return false;
   unsaved = () => false;
   return true;
 }

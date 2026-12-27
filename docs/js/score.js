@@ -138,7 +138,10 @@ const gridPage = () => scorePage('grid', (box, { topics, fullScore }, students) 
   }
 
   const retry = el('button', { className: 'btn', type: 'button', onclick: flush }, 'ลองบันทึกอีกครั้ง');
-  unsaved = () => (saving || pending.size ? 'auto' : false);
+  unsaved = () => {
+    const bad = students.filter((s) => s.bad).length;
+    return bad ? `คะแนนในช่องสีแดง ${bad} คนยังไม่ได้บันทึก เพราะต้องเป็นเลข 0 ถึง ${fullScore}` : saving || pending.size ? 'auto' : false;
+  };
   window.addEventListener('online', flush); // เน็ตกลับมาแล้วส่งที่ค้างให้เอง
   leavePage = () => { window.removeEventListener('online', flush); flush(); };
 

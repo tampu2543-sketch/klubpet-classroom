@@ -101,7 +101,7 @@ function render() {
   const menuId = !inLesson ? page : user.role === 'teacher' ? 'manage' : 'lessons';
   const current = menu.find(([id]) => id === menuId) || menu[0];
   $('menu').replaceChildren(...menu.map(([id, label], i) => {
-    const link = el('a', { href: '#' + id }, el('span', {}, String(i + 1)), label);
+    const link = el('a', { href: '#' + id }, user.role === 'student' ? icon(id) : el('span', {}, String(i + 1)), label);
     if (id === current[0]) link.setAttribute('aria-current', 'page');
     return link;
   }));

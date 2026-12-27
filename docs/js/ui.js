@@ -8,6 +8,13 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
+// รูปวาดจากสัญลักษณ์ใน index.html ข้อความข้าง ๆ บอกความหมายอยู่แล้ว
+function icon(name) {
+  const holder = el('span', { className: 'icon' });
+  holder.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+  return holder;
+}
+
 function table(headers, rows) {
   return el('div', { className: 'table-wrap' }, el('table', {},
     el('thead', {}, el('tr', {}, ...headers.map((h) => el('th', {}, h)))),

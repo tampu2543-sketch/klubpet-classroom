@@ -120,7 +120,7 @@ function topicCard(topic, previous) {
       sum(topic.stars) ? el('span', { className: 'got' }, star(), `${sum(topic.stars)} ดาว`) : '',
       open ? linkButton('#lesson/' + topic.topicId, { done: 'ทบทวน', learning: 'เรียนต่อ', new: 'เริ่มเรียน' }[topic.state], topic.state === 'done' ? '' : 'btn-blue') : ''),
     waitsForScore(topic) ? el('small', {}, 'ส่งงานแล้ว รอตรวจ') : '',
-    topic.state === 'locked' ? el('p', { className: 'lock-note' }, `เรียน "${previous.title}" ให้จบก่อน`) : '');
+    topic.state === 'locked' ? el('p', { className: 'lock-note' }, icon('lock'), `เรียน "${previous.title}" ให้จบก่อน`) : '');
 }
 
 function lessonPage(topicId) {
@@ -153,9 +153,9 @@ function lessonPage(topicId) {
     page.replaceChildren(
       el('p', {}, el('a', { href: teacher ? '#manage' : '#lessons' }, teacher ? '‹ กลับไปจัดการเรื่องเรียน (หน้านี้คือหน้าที่นักเรียนเห็น)' : '‹ กลับไปรายการเรื่อง')),
       el('h2', {}, isTask(lesson) ? lesson.title : `ตอนที่ ${lesson.sort} ${lesson.title}`),
-      el('div', { className: 'steps' }, ...names.map((step, i) => {
+      el('div', { className: 'steps' }, ...names.map((step) => {
         const button = el('button', { type: 'button', className: `step ${step === name ? 'now' : finished[step] ? 'done' : ''}`, disabled: !canOpen[step](), onclick: () => showStep(step) },
-          el('span', {}, finished[step] && step !== name ? '✓' : String(i + 1)), labels[step]);
+          finished[step] && step !== name ? el('span', {}, '✓') : icon(canOpen[step]() ? step : 'lock'), labels[step]);
         if (step === name) button.setAttribute('aria-current', 'step');
         return button;
       })),

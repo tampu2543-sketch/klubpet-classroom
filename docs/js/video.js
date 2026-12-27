@@ -48,6 +48,7 @@ function videoPlayer(video, onDone) {
     saved.textContent = text;
     if (done && !video.progress.done) {
       video.progress.done = true;
+      if (document.fullscreenElement || document.webkitFullscreenElement || box.classList.contains('full')) toggleFull(); // ออกจากเต็มจอให้เห็นว่าทำอะไรต่อ
       onDone();
     }
   };
@@ -76,7 +77,9 @@ function videoPlayer(video, onDone) {
 
   function tick() {
     if (!playing) return;
-    const back = watch.tick(player.getCurrentTime(), performance.now());
+    const now = player.getCurrentTime();
+    if (now < 2 && state.lastSec >= video.durationSec - END_SLACK_SEC) return finish(); // คลิปสั้น (Shorts) วนกลับไปต้นเองโดยไม่แจ้งว่าจบ
+    const back = watch.tick(now, performance.now());
     if (back !== null) pullBack(back);
     recorder.keep();
     show();
@@ -94,17 +97,21 @@ function videoPlayer(video, onDone) {
       playing = false;
       watch.stop('pause', state.lastSec);
       recorder.keep();
-    } else if (data === ENDED) {
-      playing = false;
-      const back = watch.end(video.durationSec, performance.now());
-      if (back === null) {
-        player.cueVideoById(video.youtubeId); // กลับไปต้นคลิป ไม่ให้ยูทูบแสดงคลิปอื่น
-        recorder.keep();
-        recorder.send();
-      } else {
-        pullBack(back);
-        player.playVideo();
-      }
+    } else if (data === ENDED) finish();
+    show();
+  }
+
+  function finish() {
+    playing = false;
+    const back = watch.end(video.durationSec, performance.now());
+    if (back === null) {
+      player.cueVideoById(video.youtubeId); // กลับไปต้นคลิป ไม่ให้ยูทูบแสดงคลิปอื่น
+      recorder.keep();
+      if (!video.progress.done) saved.textContent = 'ดูจบแล้ว กำลังบันทึก รอสักครู่';
+      recorder.send();
+    } else {
+      pullBack(back);
+      player.playVideo();
     }
     show();
   }

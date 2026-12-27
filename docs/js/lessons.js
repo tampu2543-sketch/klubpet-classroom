@@ -182,7 +182,7 @@ function lessonPage(topicId) {
       next.disabled = true;
       await (last ? load('mission') : reloadClip(lesson.videos.indexOf(clip) + 1)).catch((err) => { say(note, 'bad', err.message); next.disabled = false; });
     } }, last ? (isTask(lesson) ? 'ไปส่งงาน' : 'ไปทำภารกิจ') : 'ดูคลิปต่อไป');
-    const note = el('p', { className: 'message', role: 'status' });
+    const note = el('p', { className: 'message', role: 'status' }, next.disabled ? 'ดูวิดีโอให้จบก่อน แล้วปุ่มนี้จะกดได้' : '');
 
     async function reloadClip(index) {
       lesson = await callApi('lesson', { topicId });
@@ -199,6 +199,7 @@ function lessonPage(topicId) {
       videoPlayer(clip, () => {
         next.disabled = false;
         say(note, 'ok', last ? 'ดูครบแล้ว ได้ 10 ดาว' : 'ดูจบแล้ว ไปคลิปต่อไปได้เลย');
+        next.scrollIntoView({ block: 'center' });
       }),
       el('div', { className: 'row' }, next, note));
     return box;

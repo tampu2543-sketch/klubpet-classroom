@@ -255,6 +255,11 @@ summary { cursor: pointer; font-weight: 600; min-height: 44px; align-content: ce
 form[tabindex]:focus, .panel[tabindex]:focus { outline: none; } /* โฟกัสให้โปรแกรมอ่านจอเท่านั้น กดเองไม่ได้ */
 
 /* ปุ่มเลือกไฟล์ */
+.file-pick { justify-items: start; }
+.file-pick label { position: relative; }
+.file-pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.file-pick label:focus-within { outline: 3px solid var(--blue); outline-offset: 2px; }
+.file-pick img { max-width: min(100%, 320px); max-height: 240px; border: 2px solid var(--line); border-radius: 12px; }
 
 /* จัดหน้า */
 .rule ol { margin: 0 0 6px; padding-left: 24px; }

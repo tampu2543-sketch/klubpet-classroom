@@ -154,20 +154,45 @@ function shortForm(mission, saved = '') {
 
 // ไม่กรองชนิด .sb3 ในช่องเลือกไฟล์ เพราะมือถือบางรุ่นไม่รู้จักนามสกุลนี้และจะเลือกไฟล์ไม่ได้
 function fileForm({ type }) {
-  const input = el('input', { type: 'file', accept: type === 'image' ? 'image/*' : '' });
-  input.setAttribute('aria-label', type === 'image' ? 'เลือกรูป' : 'เลือกไฟล์ .sb3');
-  return { box: el('div', {}, input), read: async () => {
+  const image = type === 'image';
+  let work = null; // ไฟล์ที่ตรวจแล้ว ตรวจตั้งแต่ตอนเลือก จะได้รู้ทันทีว่าเลือกผิด
+  const text = el('span', {}, image ? 'ถ่ายรูปหรือเลือกรูป' : 'เลือกไฟล์ .sb3');
+  const note = el('p', { className: 'message', role: 'status' });
+  const preview = el('img', { hidden: true, alt: 'รูปที่เลือก' });
+  const input = el('input', { type: 'file', accept: image ? 'image/*' : '', onchange: async () => {
     const file = input.files[0];
-    if (!file) throw new Error('เลือกไฟล์ก่อน');
-    if (type === 'image') {
-      const picture = await shrinkImage(file).catch(() => { throw new Error('เปิดไฟล์นี้ไม่ได้ ต้องเป็นรูปภาพ'); });
-      return { fileName: file.name, file: picture.split(',')[1] };
+    if (!file) return;
+    const mine = work = readWork(file, image);
+    preview.hidden = true;
+    say(note, 'wait', 'กำลังเปิดไฟล์...');
+    try {
+      const { fileName, file: content } = await mine;
+      if (work !== mine) return; // เลือกไฟล์อื่นไปแล้ว
+      say(note, 'ok', 'เลือกแล้ว: ' + fileName);
+      text.textContent = image ? 'เปลี่ยนรูป' : 'เปลี่ยนไฟล์';
+      if (image) Object.assign(preview, { src: 'data:image/jpeg;base64,' + content, hidden: false });
+    } catch (err) {
+      if (work !== mine) return;
+      work = null;
+      say(note, 'bad', err.message);
     }
-    if (file.size > MAX_FILE_MB * 1024 * 1024) throw new Error(`ไฟล์ใหญ่เกิน ${MAX_FILE_MB} MB`);
-    const content = await readBase64(file);
-    if (!/\.sb3$/i.test(file.name) || !content.startsWith('UEsDB')) throw new Error('ต้องเป็นไฟล์ .sb3 จากโปรแกรม Scratch');
-    return { fileName: file.name, file: content };
+    input.value = ''; // เลือกไฟล์เดิมซ้ำได้
+  } });
+  return { box: el('div', { className: 'stack file-pick' }, el('label', { className: 'btn btn-blue' }, input, text), preview, note), read: () => {
+    if (!work) throw new Error(image ? 'เลือกรูปก่อน' : 'เลือกไฟล์ก่อน');
+    return work;
   } };
+}
+
+async function readWork(file, image) {
+  if (image) {
+    const picture = await shrinkImage(file).catch(() => { throw new Error('เปิดไฟล์นี้ไม่ได้ ต้องเป็นรูปภาพ'); });
+    return { fileName: file.name, file: picture.split(',')[1] };
+  }
+  if (file.size > MAX_FILE_MB * 1024 * 1024) throw new Error(`ไฟล์ใหญ่เกิน ${MAX_FILE_MB} MB`);
+  const content = await readBase64(file);
+  if (!/\.sb3$/i.test(file.name) || !content.startsWith('UEsDB')) throw new Error('ต้องเป็นไฟล์ .sb3 จากโปรแกรม Scratch');
+  return { fileName: file.name, file: content };
 }
 
 function readBase64(file) {

@@ -17,7 +17,7 @@ function usagePage() {
       const student = students[index];
       const jump = (to, text) => (to ? linkButton('#student/' + to.studentId, text, '') : '');
       page.replaceChildren(
-        el('div', { className: 'row', style: 'align-items: center' }, linkButton('#student', 'รายชื่อทั้งห้อง', 'btn-blue'), el('h3', {}, student.name), jump(students[index - 1], '← คนก่อนหน้า'), jump(students[index + 1], 'คนถัดไป →')),
+        el('div', { className: 'row who' }, linkButton('#student', 'รายชื่อทั้งห้อง', 'btn-blue'), el('h3', {}, student.name), jump(students[index - 1], '← คนก่อนหน้า'), jump(students[index + 1], 'คนถัดไป →')),
         ...studentUsage(student, ofStudent(lessons, student), visits(student), ofStudent(videos, student)));
       return;
     }

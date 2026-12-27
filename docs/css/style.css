@@ -330,7 +330,7 @@ h2[tabindex] { outline: 0; scroll-margin-top: 60px; }
   .grade { grid-template-columns: 290px minmax(0, 1fr); }
   .nav { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; } /* หน้ายาวก็เปลี่ยนเมนูได้โดยไม่ต้องเลื่อนกลับขึ้นไป */
 }
-.filter { align-items: center; }
+.filter, .who { align-items: center; }
 .filter > input { flex: 1 1 220px; width: auto; }
 .waiting { align-items: center; }
 .waiting b { font-size: 20px; margin-right: auto; }

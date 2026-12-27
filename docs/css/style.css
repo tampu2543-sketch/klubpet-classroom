@@ -298,6 +298,19 @@ form[tabindex]:focus, .panel[tabindex]:focus { outline: none; } /* โฟกั�
   [data-role=student] .nav a { justify-content: center; padding: 6px 4px; }
 }
 
+/* ตัวหนังสือและปุ่มใหญ่ อ่านและแตะง่าย */
+[data-role=student] { font-size: 18px; }
+[data-role=student] h1 { font-size: 26px; }
+[data-role=student] h2 { font-size: 23px; }
+[data-role=student] h3 { font-size: 20px; }
+[data-role=student] .summary-text { font-size: 20px; }
+[data-role=student] :is(small, .lock-note, .versions, td, th, .pill) { font-size: 16px; }
+[data-role=student] :is(.btn, .option, button.pill) { min-height: 52px; }
+[data-role=student] .btn { display: inline-flex; align-items: center; justify-content: center; }
+[data-role=student] .topbar .btn { min-height: 44px; font-size: 16px; }
+[data-role=student] button.pill { font-size: 14px; }
+[data-role=student] .nav a { font-size: 17px; }
+
 @media (prefers-reduced-motion: reduce) {
   *, ::before { animation: none !important; transition: none !important; }
 }

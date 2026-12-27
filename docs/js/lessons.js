@@ -24,8 +24,20 @@ function bar(part, total) {
 
 // เปิดหน้าที่ต้องรอข้อมูลจากหลังบ้าน
 function loadPage(work) {
-  const page = el('div', { className: 'stack' }, el('p', { className: 'panel' }, 'กำลังเปิด...'));
-  work(page).catch((err) => page.replaceChildren(el('p', { className: 'panel message' }, err.message)));
+  const page = el('div', { className: 'stack' });
+  async function open() {
+    const note = el('p', { className: 'message', role: 'status' });
+    const box = el('section', { className: 'panel stack' }, note);
+    page.replaceChildren(box);
+    try {
+      await waitFor(() => work(page), note, 'กำลังเปิด...');
+    } catch (err) {
+      say(note, 'bad', err.message);
+      box.append(el('div', {}, el('button', { className: 'btn btn-pink', type: 'button', onclick: open }, 'ลองใหม่')));
+      if (!box.isConnected) page.prepend(box); // มีข้อมูลเดิมแสดงอยู่ ไม่ลบทิ้ง
+    }
+  }
+  open();
   return page;
 }
 
@@ -168,7 +180,7 @@ function lessonPage(topicId) {
     const last = clip === lesson.videos.at(-1);
     const next = el('button', { className: 'btn btn-pink', type: 'button', disabled: !teacher && !clip.progress.done, onclick: async () => {
       next.disabled = true;
-      await (last ? load('mission') : reloadClip(lesson.videos.indexOf(clip) + 1)).catch((err) => { note.textContent = err.message; next.disabled = false; });
+      await (last ? load('mission') : reloadClip(lesson.videos.indexOf(clip) + 1)).catch((err) => { say(note, 'bad', err.message); next.disabled = false; });
     } }, last ? (isTask(lesson) ? 'ไปส่งงาน' : 'ไปทำภารกิจ') : 'ดูคลิปต่อไป');
     const note = el('p', { className: 'message', role: 'status' });
 
@@ -182,11 +194,11 @@ function lessonPage(topicId) {
     box.append(
       el('div', { className: 'row' }, ...lesson.videos.map((v, i) => el('button', {
         type: 'button', className: `pill ${v === clip ? 'p-now' : v.progress.done ? 'p-ok' : v.open ? 'p-todo' : 'p-lock'}`, disabled: !v.open || v === clip,
-        onclick: () => reloadClip(i).catch((err) => { note.textContent = err.message; }),
+        onclick: () => reloadClip(i).catch((err) => say(note, 'bad', err.message)),
       }, `วิดีโอ ${i + 1} · ${clock(v.durationSec)} · ${v === clip ? 'กำลังดู' : v.progress.done ? 'ดูจบแล้ว' : v.open ? 'ยังไม่จบ' : 'ล็อกอยู่'}`))),
       videoPlayer(clip, () => {
         next.disabled = false;
-        note.textContent = last ? 'ดูครบแล้ว ได้ 10 ดาว' : 'ดูจบแล้ว ไปคลิปต่อไปได้เลย';
+        say(note, 'ok', last ? 'ดูครบแล้ว ได้ 10 ดาว' : 'ดูจบแล้ว ไปคลิปต่อไปได้เลย');
       }),
       el('div', { className: 'row' }, next, note));
     return box;
@@ -201,14 +213,18 @@ function lessonPage(topicId) {
 // ภาพอยู่ในไดรฟ์ที่ไม่แชร์ จึงขอผ่านหลังบ้านครั้งเดียวแล้วจำไว้ในเครื่อง
 function topicImage(topicId, imageId, imageSize) {
   const img = el('img', { alt: 'อินโฟกราฟิกของเรื่องนี้', hidden: true });
-  const note = el('p', { className: 'muted' }, 'กำลังเปิดภาพ...');
+  const note = el('p', { className: 'muted' });
   img.style.width = imageSize + 'px';
-  loadImage(topicId, imageId).then((blob) => {
-    img.src = URL.createObjectURL(blob);
-    img.onload = () => URL.revokeObjectURL(img.src);
-    img.hidden = false;
-    note.remove();
-  }).catch((err) => { note.textContent = 'เปิดภาพไม่ได้: ' + err.message; });
+  const open = () => {
+    note.textContent = 'กำลังเปิดภาพ...';
+    loadImage(topicId, imageId).then((blob) => {
+      img.src = URL.createObjectURL(blob);
+      img.onload = () => URL.revokeObjectURL(img.src);
+      img.hidden = false;
+      note.remove();
+    }).catch((err) => note.replaceChildren('เปิดภาพไม่ได้: ' + err.message, el('br'), el('button', { className: 'btn', type: 'button', onclick: open }, 'เปิดภาพอีกครั้ง')));
+  };
+  open();
   return el('div', { className: 'figure' }, img, note);
 }
 

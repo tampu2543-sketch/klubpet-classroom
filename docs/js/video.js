@@ -6,8 +6,16 @@ const sendDelay = () => 40000 + Math.random() * 20000; // สุ่มเวล�
 const youtubeReady = new Promise((resolve) => { window.onYouTubeIframeAPIReady = resolve; });
 
 function loadYoutube() {
-  if (!document.querySelector('script[src*="iframe_api"]')) document.head.append(el('script', { src: 'https://www.youtube.com/iframe_api' }));
-  return youtubeReady;
+  return new Promise((resolve, reject) => {
+    youtubeReady.then(resolve);
+    if (window.YT) return;
+    const script = document.querySelector('script[src*="iframe_api"]') || el('script', { src: 'https://www.youtube.com/iframe_api' });
+    script.addEventListener('error', () => {
+      script.remove(); // ให้ลองโหลดใหม่ได้
+      reject(new Error('เปิดวิดีโอไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่'));
+    });
+    if (!script.isConnected) document.head.append(script);
+  });
 }
 
 const clock = (sec) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
@@ -151,7 +159,7 @@ function videoPlayer(video, onDone) {
     player?.destroy?.();
   };
 
-  loadYoutube().then(() => {
+  const open = () => loadYoutube().then(() => {
     if (!target.isConnected) return;
     player = new YT.Player(target, {
       host: 'https://www.youtube-nocookie.com',
@@ -163,7 +171,8 @@ function videoPlayer(video, onDone) {
         onError: ({ data }) => { warning.textContent = youtubeError(data) + ' บอกคุณครู'; },
       },
     });
-  });
+  }, (err) => warning.replaceChildren(err.message + ' ', el('button', { className: 'btn', type: 'button', onclick: () => { warning.textContent = ''; open(); } }, 'ลองใหม่')));
+  open();
   show();
   return el('div', { className: 'stack' }, el('div', { className: 'rule' }, status), box, saved);
 }

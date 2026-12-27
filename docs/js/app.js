@@ -34,7 +34,8 @@ function showLogin(message = '') {
   $('page').replaceChildren();
   $('app').hidden = true;
   $('login').hidden = false;
-  $('login-message').textContent = message;
+  say($('login-message'), 'bad', message);
+  showGoogleButton();
 }
 
 // ประมาณจากข้อมูลเบราว์เซอร์ แท็บเล็ตหลายรุ่นแจ้งตัวเป็นคอม จึงดูจอสัมผัสด้วย
@@ -46,14 +47,17 @@ function deviceType() {
 }
 
 async function login(action, data) {
-  $('login-message').textContent = 'กำลังตรวจบัญชี...';
+  const button = $('password-form').querySelector('.btn');
+  button.disabled = true;
   try {
-    const session = await saveApi(action, { ...data, device: deviceType() });
+    const session = await waitFor(() => saveApi(action, { ...data, device: deviceType() }), $('login-message'), 'กำลังตรวจบัญชี...');
     sessionStorage.setItem(TOKEN_KEY, session.token);
     openApp(session.user);
   } catch (err) {
     showLogin(err.message);
+    if (action === 'loginPassword') $('password-form').password.focus();
   }
+  button.disabled = false;
 }
 
 function openApp({ roster: list, ...profile }) {
@@ -62,6 +66,7 @@ function openApp({ roster: list, ...profile }) {
   $('opening').hidden = true;
   $('login').hidden = true;
   $('app').hidden = false;
+  $('app').dataset.role = user.role;
   $('login-message').textContent = '';
   $('user-name').textContent = user.role === 'teacher' ? 'คุณครู' : user.nickname || user.name;
   $('user-role').textContent = user.role === 'teacher' ? 'ผู้สอน' : 'นักเรียน';
@@ -82,7 +87,8 @@ function closePage() {
 function logout() {
   closePage();
   callApi('logout').catch(() => {});
-  google.accounts.id.disableAutoSelect();
+  if (googleReady) google.accounts.id.disableAutoSelect();
+  history.replaceState(null, '', location.pathname + location.search); // คนต่อไปที่ใช้เครื่องนี้จะได้เริ่มที่หน้าแรก
   showLogin();
 }
 
@@ -121,7 +127,35 @@ async function updatePage() {
   location.reload();
 }
 
-async function start() {
+let googleReady = false;
+
+// โหลดปุ่มกูเกิลแยกต่างหาก ถ้าเน็ตช้าหรือโหลดไม่ได้ นักเรียนยังเข้าด้วยรหัสผ่านได้ทันที
+function loadGoogle() {
+  document.head.append(el('script', { src: 'https://accounts.google.com/gsi/client', onload: () => {
+    google.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: ({ credential }) => login('loginGoogle', { idToken: credential }) });
+    googleReady = true;
+    showGoogleButton();
+  }, onerror: () => { $('google').textContent = 'เปิดปุ่มกูเกิลไม่ได้ ตรวจอินเทอร์เน็ตแล้วเปิดหน้านี้ใหม่'; } }));
+}
+
+function showGoogleButton() {
+  if (!googleReady || $('login').hidden || $('google').childElementCount) return;
+  google.accounts.id.renderButton($('google'), { size: 'large', theme: 'filled_blue', width: Math.min(400, $('google').clientWidth), text: 'signin_with', locale: 'th' });
+}
+
+// เน็ตสะดุดตอนเปิดหน้าใหม่ไม่ใช่การออกจากระบบ จึงให้ลองใหม่โดยไม่ต้องพิมพ์รหัสอีก
+async function resume() {
+  const note = $('opening');
+  try {
+    openApp(await waitFor(() => callApi('whoami'), note, 'กำลังเปิด...'));
+  } catch (err) {
+    if (!sessionStorage.getItem(TOKEN_KEY)) return; // หมดเวลาแล้ว callApi พาไปหน้าเข้าสู่ระบบให้
+    say(note, 'bad', err.message);
+    note.append(el('br'), el('button', { className: 'btn btn-pink', type: 'button', onclick: resume }, 'ลองใหม่'));
+  }
+}
+
+function start() {
   updatePage();
   $('env').hidden = ENV !== 'test';
   $('logout').addEventListener('click', logout);
@@ -132,14 +166,9 @@ async function start() {
     login('loginPassword', { email: form.email.value, password: form.password.value });
     form.password.value = '';
   });
-  google.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: ({ credential }) => login('loginGoogle', { idToken: credential }) });
-
-  if (sessionStorage.getItem(TOKEN_KEY)) {
-    await callApi('whoami').then(openApp).catch((err) => showLogin(err.message));
-  } else {
-    showLogin();
-  }
-  google.accounts.id.renderButton($('google'), { size: 'large', theme: 'filled_blue', width: Math.min(400, $('google').clientWidth), text: 'signin_with', locale: 'th' });
+  loadGoogle();
+  if (sessionStorage.getItem(TOKEN_KEY)) resume();
+  else showLogin();
 }
 
 window.addEventListener('load', start);

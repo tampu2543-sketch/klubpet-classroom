@@ -227,3 +227,25 @@ summary { cursor: pointer; font-weight: 600; min-height: 44px; align-content: ce
   .body { grid-template-columns: 232px minmax(0, 1fr); gap: 20px; padding: 20px; align-items: start; }
   .nav { display: grid; }
 }
+
+/* หน้านักเรียน */
+/* ข้อความรอ สำเร็จ และไม่สำเร็จ ต่างกันทั้งสีและเครื่องหมาย */
+:is([data-role=student] .message, #opening, #login-message)[data-state]:not(:empty) { justify-self: start; padding: 8px 14px; border: 2px solid; border-radius: 12px; }
+:is([data-role=student] .message, #opening, #login-message)[data-state]:not(:empty)::before { display: inline-block; margin-right: 8px; font-weight: 700; }
+:is([data-role=student] .message, #opening, #login-message)[data-state=wait] { background: #EAF5FE; color: #14588C; }
+:is([data-role=student] .message, #opening, #login-message)[data-state=ok] { background: #DDF3E3; color: #1E6B37; }
+:is([data-role=student] .message, #opening, #login-message)[data-state=bad] { background: #FDEEF5; color: var(--pink-dark); }
+:is([data-role=student] .message, #opening, #login-message)[data-state=ok]:not(:empty)::before { content: '✓'; }
+:is([data-role=student] .message, #opening, #login-message)[data-state=bad]:not(:empty)::before { content: '!'; }
+:is([data-role=student] .message, #opening, #login-message)[data-state=wait]:not(:empty)::before {
+  content: ''; width: 16px; height: 16px; border: 3px solid; border-right-color: transparent; border-radius: 50%; vertical-align: -3px;
+  animation: turn 1.2s linear 25; /* หยุดเองใน 30 วินาที */
+}
+#opening { margin: 24px auto; font-weight: 600; white-space: pre-line; }
+#opening .btn { margin-top: 10px; }
+
+@keyframes turn { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before { animation: none !important; transition: none !important; }
+}

@@ -34,6 +34,22 @@ test('แก้ข้อมูลนักเรียน: รหัสวิจ
   for (const bad of [{ email: 'kid2@klubpet.ac.th' }, { email: 'a@gmail.com' }, { name: '' }, { studentId: '9' }, { inSample: undefined }]) assert.equal(save(bad).ok, false, JSON.stringify(bad));
 });
 
+test('เข้าด้วยชื่อผู้ใช้ S+รหัสประจำตัวได้โดยไม่ต้องมีอีเมล และนับรหัสผิดรวมกับอีเมล', () => {
+  const { asTeacher, password, google, table } = withKids();
+  const rows = [kid(5, { email: '' }), kid(1, { email: '' })];
+  assert.equal(asTeacher('importStudents', { rows, inSample: true }).data.roster.students.find((s) => s.studentId === '1005').username, 'S1005');
+  assert.deepEqual(table('Students').map((s) => s.email), ['kid1@klubpet.ac.th', 'kid2@klubpet.ac.th', 's1005@klubpet.ac.th']); // คนเดิมใช้อีเมลเดิม
+  assert.equal(password(' S1005 ', rows[0].password).data.user.studentId, '1005');
+  assert.equal(password('s1001', 'secret-1').ok, true);
+  assert.equal(google('s1005@klubpet.ac.th').ok, true);
+  for (const name of ['1005', 'S9999', 's1005@gmail.com', '']) assert.match(password(name, rows[0].password).error, /ไม่ถูกต้อง/);
+  assert.match(asTeacher('importStudents', { rows: [kid(6, { email: 's1007@klubpet.ac.th' }), kid(7, { email: '' })] }).error, /คนที่ 2: อีเมลนี้มีคนอื่นใช้แล้ว/);
+  for (const name of ['S1001', 'kid1@klubpet.ac.th', 'S1001', 'kid1@klubpet.ac.th', 'S1001']) password(name, 'wrong');
+  for (const name of ['S1001', 'kid1@klubpet.ac.th']) assert.match(password(name, 'secret-1').error, /หลายครั้ง/);
+  asTeacher('resetPassword', { studentId: '1001', password: 'new-secret' });
+  assert.equal(password('S1001', 'new-secret').ok, true);
+});
+
 test('นำออกจากห้อง: งานและบัญชียังอยู่ คนอื่นไม่หาย และนำเข้าใหม่แล้วกลับมาพร้อมข้อมูลเดิม', () => {
   const room = withVideo();
   const before = JSON.stringify(['Students', 'Submissions', 'Progress'].map(room.table));

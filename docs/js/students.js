@@ -22,8 +22,8 @@ function studentList() {
     editor.replaceChildren(studentForm(student, () => editor.replaceChildren()));
     editor.scrollIntoView({ block: 'center' });
   };
-  return el('div', { className: 'stack' }, table(['เลขที่', 'รหัสประจำตัว', 'ชื่อ', 'ชื่อเล่น', 'อีเมล', 'กลุ่มตัวอย่าง', 'รหัสผ่านสำรอง', ''],
-    students.map((s, i) => [String(i + 1), s.studentId, s.name, s.nickname, s.email, s.inSample ? 'ใช่' : 'ไม่ใช่',
+  return el('div', { className: 'stack' }, table(['เลขที่', 'ชื่อผู้ใช้', 'ชื่อ', 'ชื่อเล่น', 'อีเมล', 'กลุ่มตัวอย่าง', 'รหัสผ่าน', ''],
+    students.map((s, i) => [String(i + 1), s.username, s.name, s.nickname, s.email, s.inSample ? 'ใช่' : 'ไม่ใช่',
       el('button', { className: 'btn', type: 'button', onclick: (e) => askNewPassword(s, e.target) }, s.hasPassword ? 'รีเซ็ตรหัส' : 'ตั้งรหัส'),
       el('button', { className: 'btn', type: 'button', onclick: () => edit(s) }, 'แก้ไข')])), editor);
 }
@@ -32,7 +32,7 @@ function studentForm(student, close) {
   const room = roster.classes.find((c) => c.classId === classId);
   const name = el('input', { value: student.name, required: true, maxLength: 100 });
   const nickname = el('input', { value: student.nickname, maxLength: 100 });
-  const email = el('input', { value: student.email, type: 'email', required: true, maxLength: 100 });
+  const email = el('input', { value: student.email, type: 'email', maxLength: 100 });
   const inSample = el('input', { type: 'checkbox', checked: student.inSample });
   const message = el('p', { className: 'message', role: 'status' });
   const save = el('button', { className: 'btn btn-pink' }, 'บันทึก');
@@ -48,6 +48,7 @@ function studentForm(student, close) {
   };
   return el('form', { className: 'panel stack', onsubmit }, el('h3', {}, `แก้ไขข้อมูล: รหัส ${student.studentId}`),
     el('div', { className: 'row' }, el('label', {}, 'ชื่อ', name), el('label', {}, 'ชื่อเล่น', nickname), el('label', {}, 'อีเมล', email)),
+    el('small', {}, 'เว้นช่องอีเมลว่างได้ ถ้าเด็กยังไม่มีอีเมล'),
     el('label', {}, inSample, ' เป็นกลุ่มตัวอย่างของงานวิจัย'),
     el('div', { className: 'row spread' }, el('div', { className: 'row' }, save, el('button', { className: 'btn', type: 'button', onclick: close }, 'ยกเลิก')), leave), message);
 }
@@ -136,7 +137,7 @@ function importForm() {
     el('h3', {}, 'นำเข้ารายชื่อ'),
     el('p', { className: 'muted' }, `เลือกไฟล์ CSV หรือคัดลอกจากตารางมาวาง เรียงคอลัมน์ตามนี้: ${IMPORT_COLUMNS.join(', ')}`),
     el('div', {}, el('button', { className: 'btn btn-blue', type: 'button', onclick: () => saveCsv({ header: IMPORT_COLUMNS, rows: [] }, 'ไฟล์รายชื่อนักเรียน') }, 'ดาวน์โหลดไฟล์ตัวอย่าง')),
-    el('p', { className: 'rule' }, 'กรอกหนึ่งคนต่อหนึ่งแถว ช่องชั้น/ห้องต้องตรงกับชื่อห้องในเว็บ รหัสผ่านต้องยาว 6 ตัวขึ้นไป เว้นว่างไว้เว็บจะสุ่มให้ รหัสที่ขึ้นต้นด้วย 0 โปรแกรมตารางอาจตัด 0 ทิ้ง ให้ดูตารางตรวจทานก่อนกดนำเข้า ไฟล์ที่มีรหัสผ่านให้เก็บไว้ในที่ที่ครูเปิดได้คนเดียว'),
+    el('p', { className: 'rule' }, 'กรอกหนึ่งคนต่อหนึ่งแถว เด็กเข้าเว็บด้วยชื่อผู้ใช้ S ตามด้วยรหัสประจำตัว ช่องอีเมลเว้นว่างได้ ช่องชั้น/ห้องต้องตรงกับชื่อห้องในเว็บ รหัสผ่านต้องยาว 6 ตัวขึ้นไป เว้นว่างไว้เว็บจะสุ่มให้ รหัสที่ขึ้นต้นด้วย 0 โปรแกรมตารางอาจตัด 0 ทิ้ง ให้ดูตารางตรวจทานก่อนกดนำเข้า ไฟล์ที่มีรหัสผ่านให้เก็บไว้ในที่ที่ครูเปิดได้คนเดียว'),
     file, el('label', {}, 'รายชื่อ', text),
     el('label', {}, inSample, ' นักเรียนใหม่เป็นกลุ่มตัวอย่างของงานวิจัย (เอาออกถ้าเป็นกลุ่มทดลองใช้)'),
     output, button, message);
@@ -154,8 +155,8 @@ function showImported(students, updated) {
   const summary = `เพิ่มใหม่ ${students.length} คน แก้ข้อมูลเดิม ${updated} คน`;
   const box = el('section', { className: 'panel stack' }, el('h3', {}, 'นำเข้าแล้ว'), el('p', {}, summary));
   if (students.length) {
-    const cells = students.map((s) => [s.studentId, s.name, s.email, s.password]);
-    const headers = ['รหัสประจำตัว', 'ชื่อ', 'อีเมล', 'รหัสผ่านสำรอง'];
+    const cells = students.map((s) => [roster.students.find((r) => r.studentId === s.studentId).username, s.name, s.password]);
+    const headers = ['ชื่อผู้ใช้', 'ชื่อ', 'รหัสผ่าน'];
     const copy = el('button', { className: 'btn btn-blue', type: 'button', onclick: async () => {
       await navigator.clipboard.writeText([headers, ...cells].map((c) => c.join('\t')).join('\n'));
       copy.textContent = 'คัดลอกแล้ว';

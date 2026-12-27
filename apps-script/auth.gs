@@ -14,21 +14,21 @@ function loginGoogle(req) {
   return startStudentSession(student, email, req);
 }
 
-// ทางสำรองของนักเรียนเท่านั้น ครูใช้ปุ่มกูเกิล
+// นักเรียนเท่านั้น ครูใช้ปุ่มกูเกิล ช่อง email รับได้ทั้งชื่อผู้ใช้และอีเมล
 function loginPassword(req) {
-  const email = String(req.email).trim().toLowerCase().slice(0, 100);
+  const name = String(req.email).trim().toLowerCase().slice(0, 100);
+  const student = findStudent(name);
   const cache = CacheService.getScriptCache();
-  const wrongKey = 'wrong_' + email;
+  const wrongKey = 'wrong_' + (student ? username(student.student_id) : name); // สลับชื่อผู้ใช้กับอีเมลแล้วยังนับรวมกัน
   const wrong = Number(cache.get(wrongKey));
   if (wrong >= MAX_WRONG_PASSWORDS) throw userError('ใส่รหัสผิดหลายครั้ง รอ 10 นาทีแล้วลองใหม่ หรือบอกคุณครู');
 
-  const student = email.endsWith('@' + SCHOOL_DOMAIN) && findStudent(email);
   if (!student || !student.password_hash || hashPassword(req.password, student.password_salt) !== student.password_hash) {
     cache.put(wrongKey, String(wrong + 1), WRONG_PASSWORD_SECONDS);
-    throw userError('อีเมลหรือรหัสผ่านไม่ถูกต้อง');
+    throw userError('ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง');
   }
   cache.remove(wrongKey);
-  return startStudentSession(student, email, req);
+  return startStudentSession(student, student.email, req);
 }
 
 // นับการเข้าใช้หนึ่งครั้งต่อหนึ่งล็อกอิน เน็ตสะดุดแล้วส่งซ้ำไม่นับเพิ่ม
@@ -42,8 +42,14 @@ function teacherEmail() {
   return getSetting('teacher_email').toLowerCase();
 }
 
-function findStudent(email) {
-  return readTable('Students').find((s) => s.active === true && String(s.email).toLowerCase() === email);
+// ชื่อผู้ใช้ของนักเรียนคือ s ตามด้วยรหัสประจำตัว ตรงกับอีเมลโรงเรียนที่จะได้ในอนาคต
+function username(studentId) {
+  return 's' + String(studentId).toLowerCase();
+}
+
+// name คืออีเมลหรือชื่อผู้ใช้ ตัวพิมพ์เล็ก
+function findStudent(name) {
+  return readTable('Students').find((s) => s.active === true && [String(s.email).toLowerCase(), username(s.student_id)].includes(name));
 }
 
 // กุญแจลับอยู่ใน Script Properties ชีตหลุดอย่างเดียวจึงเดารหัสไม่ได้ ถ้ากุญแจหายต้องตั้งรหัสใหม่ทุกคน

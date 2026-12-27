@@ -6,6 +6,26 @@ const TASK_KINDS = ['pretest_work', 'project']; // ชิ้นงานก่�
 // ช่อง image_id เก็บรหัสภาพหลายภาพตามลำดับ คั่นด้วยช่องว่าง
 const imageIds = (topic) => topic.image_id.split(' ').filter(Boolean);
 
+// รหัสโปรเจกต์ Scratch ของเรื่อง เก็บในแท็บ Settings จะได้ไม่ต้องเพิ่มคอลัมน์ในชีตที่ใช้อยู่
+function scratchOf(topicId) {
+  const row = readCached('Settings').find((s) => s.key === 'scratch_' + topicId);
+  return row ? String(row.value) : '';
+}
+
+function checkScratch(id) {
+  if (id === '' || id === 'editor') return;
+  if (!/^\d{1,15}$/.test(id)) throw userError('ลิงก์ Scratch ไม่ถูกต้อง');
+  const res = UrlFetchApp.fetch('https://api.scratch.mit.edu/projects/' + id, { muteHttpExceptions: true });
+  if (res.getResponseCode() === 404) throw userError('เปิดโปรเจกต์ Scratch นี้ไม่ได้ ตรวจลิงก์ และกด Share ในหน้าโปรเจกต์ก่อน');
+}
+
+function saveScratch(topicId, id) {
+  const key = 'scratch_' + topicId;
+  const index = readTable('Settings').findIndex((s) => s.key === key);
+  if (index < 0) appendRows('Settings', [{ key, value: id }]);
+  else writeRows('Settings', index + 2, [{ key, value: id }]);
+}
+
 function topicList() {
   return sortedTopics().map((t) => ({
     topicId: t.topic_id,
@@ -16,6 +36,7 @@ function topicList() {
     imageIds: imageIds(t),
     imageId: imageIds(t)[0] || '', // หน้าเว็บรุ่นเดิมใช้ภาพเดียว
     imageSize: t.image_size,
+    scratch: scratchOf(t.topic_id),
     hasVideo: t.has_video === true,
     fullScore: t.full_score,
     published: t.published === true,
@@ -45,6 +66,9 @@ function saveTopic(req) {
   if (images.length > MAX_IMAGES) throw userError('ใส่ภาพได้ไม่เกิน ' + MAX_IMAGES + ' ภาพ');
   if (images.some((i) => !oldImages.includes(i) && !String(i).startsWith('data:'))) throw userError('ภาพเปลี่ยนไปแล้ว เปิดหน้านี้ใหม่');
   if (![320, 480, 640].includes(req.imageSize)) throw userError('ขนาดภาพไม่ถูกต้อง');
+  const oldScratch = scratchOf(req.topicId);
+  const scratch = req.scratch === undefined ? oldScratch : String(req.scratch); // หน้าเว็บรุ่นเดิมไม่ส่งมา
+  if (scratch !== oldScratch) checkScratch(scratch);
   if (!isTask && !(Number.isInteger(req.fullScore) && req.fullScore >= 1 && req.fullScore <= 100)) throw userError('คะแนนเต็มต้องเป็นเลข 1 ถึง 100');
 
   const next = {
@@ -83,6 +107,10 @@ function saveTopic(req) {
   if (newClips !== oldClips) writeTable('Videos', replaceClips(videos, req.topicId, clips));
   const changes = Object.keys(next).filter((field) => next[field] !== topic[field]).map((field) => [field, topic[field], next[field]]);
   if (newClips !== oldClips) changes.push(['videos', oldClips, newClips]);
+  if (scratch !== oldScratch) {
+    saveScratch(req.topicId, scratch);
+    changes.push(['scratch', oldScratch, scratch]);
+  }
   if (plan.log.length) {
     writeTable('Missions', plan.missions);
     writeTable('Questions', plan.questions);
@@ -91,7 +119,7 @@ function saveTopic(req) {
   Object.assign(topic, next);
   writeTable('Topics', topics);
   logContent(req.topicId, changes);
-  clearCached('Topics', 'Videos', 'Missions', 'Questions');
+  clearCached('Topics', 'Videos', 'Missions', 'Questions', 'Settings');
   return { published: next.published, missing };
 }
 

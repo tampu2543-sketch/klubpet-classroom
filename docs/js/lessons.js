@@ -192,7 +192,7 @@ function lessonPage(topicId) {
     return box;
   }
 
-  const missionStep = () => missionStage(lesson, (latest) => { lesson = latest; });
+  const missionStep = () => el('div', { className: 'stack' }, scratchBox(lesson.scratch), missionStage(lesson, (latest) => { lesson = latest; }));
 
   page = loadPage((box) => { page = box; return load(); });
   return page;

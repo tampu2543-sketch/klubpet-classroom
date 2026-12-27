@@ -25,7 +25,7 @@ export function classroom() {
   const password = (email, pass) => sys.call({ action: 'loginPassword', email, password: pass, requestId: `request-${++requests}` });
   const teacher = google(TEACHER).data.token;
   const asTeacher = (action, data = {}) => sys.call({ action, token: teacher, requestId: `request-${++requests}`, ...data });
-  return { ...sys, google, password, asTeacher };
+  return { ...sys, web: sys.google, google, password, asTeacher };
 }
 
 export function withKids(rows = [kid(1), kid(2)]) {

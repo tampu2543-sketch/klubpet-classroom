@@ -267,6 +267,27 @@ test('เนื้อหาไม่ครบเป็นฉบับร่า�
   }
 });
 
+test('ลิงก์ Scratch: ครูใส่และเอาออกได้ เด็กเห็นเมื่อถึงขั้นส่งงาน และต้องเป็นโปรเจกต์ที่แชร์แล้ว', () => {
+  const { save, asTeacher, step, kids, table, web } = withVideo();
+  const settings = JSON.stringify(table('Settings'));
+  const seen = (topicId) => step(kids[0], 'lesson', topicId).data.scratch;
+  const listed = () => asTeacher('topics').data.find((t) => t.topicId === 'T0').scratch;
+  save('T0', { scratch: '10128407' });
+  save('T1', { scratch: 'editor', hasVideo: true, videos: [CLIP] });
+  assert.deepEqual([seen('T0'), listed(), seen('T1')], ['10128407', '10128407', '']); // T1 ยังดูวิดีโอไม่จบ
+  save('T0'); // หน้าเว็บรุ่นเดิมไม่ส่งลิงก์มา ค่าเดิมต้องอยู่
+  assert.equal(seen('T0'), '10128407');
+  const base = { topicId: 'T0', title: 'x', summary: 'x', imageSize: 480, hasVideo: false, videos: [] };
+  for (const scratch of ['https://evil.example', '12/../x', null]) assert.match(asTeacher('saveTopic', { ...base, scratch }).error, /ลิงก์ Scratch/);
+  web.status = 404;
+  assert.match(asTeacher('saveTopic', { ...base, scratch: '55' }).error, /กด Share/);
+  web.status = 200;
+  save('T0', { scratch: '' });
+  assert.equal(seen('T0'), '');
+  assert.ok(JSON.stringify(table('Settings')).startsWith(settings.slice(0, -1))); // ค่าตั้งเดิมไม่ถูกแตะ
+  assert.equal(table('Settings').filter((s) => s.key === 'scratch_T0').length, 1);
+});
+
 test('เปลี่ยนวิดีโอหลังมีคนเรียนแล้ว ต้องยืนยันก่อน', () => {
   const { kids, step, save, table, lesson } = withVideo();
   step(kids[0], 'viewSummary', 'T1');

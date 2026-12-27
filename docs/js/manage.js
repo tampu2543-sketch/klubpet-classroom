@@ -50,6 +50,7 @@ function topicEditor(topic, show) {
   const clips = clipEditor(topic.videos, () => changed());
   const missions = missionEditor(topic, () => changed());
   const pictures = imageEditor(topic, size, () => changed());
+  const scratch = el('input', { value: topic.scratch ? scratchUrl(topic.scratch) : '', placeholder: 'เว้นว่างได้', maxLength: 200 });
   const message = el('p', { className: 'message', role: 'status' });
   const save = el('button', { className: 'btn btn-pink' }, 'บันทึก');
   let confirmed = false;
@@ -67,7 +68,7 @@ function topicEditor(topic, show) {
     busy(save, message, 'กำลังบันทึก...', async () => {
       const reply = await saveApi('saveTopic', {
         topicId: topic.topicId, title: title.value, summary: summary.value, imageSize: Number(size.value), fullScore: Number(fullScore.value),
-        hasVideo: hasVideo.value === 'yes', videos: clips.list, missions: missions.read(), images: await pictures.read(), confirmed,
+        hasVideo: hasVideo.value === 'yes', videos: clips.list, missions: missions.read(), images: await pictures.read(), scratch: scratchId(scratch.value), confirmed,
       });
       if (reply.learners) {
         confirmed = true;
@@ -84,7 +85,10 @@ function topicEditor(topic, show) {
     task ? '' : el('label', {}, 'คะแนนเต็มของตอนนี้', fullScore),
     task ? '' : el('label', {}, 'สรุปสั้น ๆ', summary),
     pictures.box,
-    el('label', {}, 'วิดีโอของเรื่องนี้', hasVideo), clips.box, missions.box,
+    el('label', {}, 'วิดีโอของเรื่องนี้', hasVideo), clips.box,
+    el('label', {}, 'ลิงก์โปรเจกต์ Scratch', scratch),
+    el('small', {}, `เด็กจะเห็นตัวอย่างและปุ่มเปิดในหน้าส่งงาน โปรเจกต์ต้องกด Share ก่อน และเด็กเปิดดูโค้ดข้างในได้ จึงไม่ควรใส่ชิ้นงานที่เป็นเฉลย ถ้าอยากให้เริ่มจากหน้าเปล่า ใส่ ${scratchUrl('editor')}`),
+    missions.box,
     topic.published ? '' : el('p', { className: 'rule' }, `ฉบับร่าง นักเรียนยังไม่เห็น เมื่อบันทึก${task ? 'ภาพโจทย์' : 'สรุปหรือภาพ'}และวิดีโอครบแล้ว จะเผยแพร่ให้เอง`),
     message, el('div', { className: 'row' }, save, linkButton('#lesson/' + topic.topicId, 'ดูหน้าที่นักเรียนเห็น', '')));
 }

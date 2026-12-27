@@ -3,30 +3,58 @@
 const IMPORT_COLUMNS = ['รหัสประจำตัว', 'ชื่อ', 'ชื่อเล่น', 'อีเมล', 'ชั้น/ห้อง', 'รหัสผ่าน'];
 const SAMPLE_LABEL = ' นักเรียนใหม่เป็นกลุ่มตัวอย่างของงานวิจัย (เอาออกถ้าเป็นกลุ่มทดลองใช้)';
 
+let studentTab = 0;
+let newAccounts = []; // รหัสผ่านที่เพิ่งตั้ง สะสมไว้จนกว่าจะออกจากหน้านี้ เพิ่มทีละหลายคนแล้วคัดลอกพร้อมกันได้
+let accountsCopied = true;
+let rosterNote = ''; // บอกว่าเพิ่งบันทึกอะไรไป แสดงครั้งเดียวหลังวาดหน้าใหม่
+
 function studentsPage() {
-  return el('div', { className: 'stack' }, studentList(), importForm(), addForm(), ...roomForms());
+  const note = rosterNote;
+  rosterNote = '';
+  const hasRoom = roster.classes.length > 0;
+  const tabs = [studentList(), el('div', { className: 'stack' }, importForm(), addForm()), el('div', { className: 'stack' }, ...roomForms())];
+  // สร้างครบทุกแท็บแล้วซ่อน สลับแท็บแล้วข้อมูลที่พิมพ์ค้างยังอยู่
+  const open = (tab) => { studentTab = tab; tabs.forEach((box, i) => { box.hidden = i !== tab; }); };
+  open(hasRoom ? studentTab : 2);
+  const names = [`รายชื่อ (${classStudents().length})`, 'เพิ่มนักเรียน', 'ห้องเรียน'].map((text, i) => [i, text]);
+  leavePage = () => { newAccounts = []; accountsCopied = true; };
+  const page = el('div', { className: 'stack', oninput: (event) => event.target.form?.classList.add('typed') },
+    hasRoom ? choiceButtons(names, studentTab, open) : el('p', { className: 'panel' }, 'เริ่มจากสร้างห้องก่อน แล้วจึงเพิ่มนักเรียน'),
+    note ? el('p', { role: 'status' }, note) : '', newAccounts.length ? accountBox() : '', ...tabs);
+  unsaved = () => !!page.querySelector('form.typed') || !accountsCopied;
+  return page;
 }
 
-// บันทึกแล้ววาดหน้าใหม่จากรายชื่อที่หลังบ้านส่งกลับมา
-async function saveRoster(action, data) {
+// บันทึกแล้ววาดหน้าใหม่จากรายชื่อที่หลังบ้านส่งกลับมา note คือข้อความที่บอกว่าบันทึกอะไรไป
+async function saveRoster(action, data, note) {
   const reply = await saveApi(action, data);
   setRoster(reply.roster);
-  if (location.hash === '#students') render(); // ครูอาจไปหน้าอื่นแล้วระหว่างรอ
-  return reply;
+  if (reply.classId) ({ classId } = reply);
+  rosterNote = savedNote(note(reply));
+  if (location.hash !== '#students') return; // ครูไปหน้าอื่นแล้วระหว่างรอ กลับมาจะเห็นข้อความและรหัสผ่านใหม่
+  leavePage = () => {}; // วาดหน้าเดิมใหม่ รหัสผ่านที่ยังไม่ได้คัดลอกต้องอยู่ต่อ
+  render();
+  scrollTo(0, 0);
 }
 
 function studentList() {
-  const students = roster.students.filter((s) => s.classIds.includes(classId));
-  if (!students.length) return el('p', { className: 'panel' }, 'ห้องนี้ยังไม่มีนักเรียน');
-  const editor = el('div');
-  const edit = (student) => {
-    editor.replaceChildren(studentForm(student, () => editor.replaceChildren()));
-    editor.scrollIntoView({ block: 'center' });
+  const students = classStudents();
+  if (!students.length) return el('p', { className: 'panel' }, 'ห้องนี้ยังไม่มีนักเรียน กดแท็บ "เพิ่มนักเรียน" ด้านบน');
+  const formRow = el('tr', {}, el('td', { colSpan: 5, className: 'form-cell' }));
+  // เปิดฟอร์มใต้แถวของคนนั้น ไม่ต้องเลื่อนหา
+  const open = (event, form) => {
+    formRow.firstChild.replaceChildren(form);
+    event.target.closest('tr').after(formRow);
+    form.querySelector('input').focus();
   };
-  return el('div', { className: 'stack' }, table(['เลขที่', 'ชื่อผู้ใช้', 'ชื่อ', 'ชื่อเล่น', 'อีเมล', 'กลุ่มตัวอย่าง', 'รหัสผ่าน', ''],
-    students.map((s, i) => [String(i + 1), s.username, s.name, s.nickname, s.email, s.inSample ? 'ใช่' : 'ไม่ใช่',
-      el('button', { className: 'btn', type: 'button', onclick: (e) => askNewPassword(s, e.target) }, s.hasPassword ? 'รีเซ็ตรหัส' : 'ตั้งรหัส'),
-      el('button', { className: 'btn', type: 'button', onclick: () => edit(s) }, 'แก้ไข')])), editor);
+  const close = () => formRow.remove();
+  const view = table(['เลขที่', 'ชื่อผู้ใช้', 'ชื่อ', 'กลุ่มตัวอย่าง', ''], students.map((s, i) => [String(i + 1), s.username,
+    el('div', { className: 'person' }, s.name, el('small', {}, [s.nickname, s.email].filter(Boolean).join(' · '))), s.inSample ? 'ใช่' : 'ไม่ใช่',
+    el('div', { className: 'actions' },
+      el('button', { className: 'btn', type: 'button', onclick: (e) => open(e, passwordForm(s, close)) }, s.hasPassword ? 'รีเซ็ตรหัส' : 'ตั้งรหัส'),
+      el('button', { className: 'btn', type: 'button', onclick: (e) => open(e, studentForm(s, close)) }, 'แก้ไข'))]));
+  view.classList.add('people');
+  return el('div', { className: 'stack' }, rowFilter(view, students, [['ทุกคน', () => true], ['ยังไม่มีรหัสผ่าน', (s) => !s.hasPassword]]), view);
 }
 
 function studentForm(student, close) {
@@ -39,31 +67,39 @@ function studentForm(student, close) {
   const save = el('button', { className: 'btn btn-pink' }, 'บันทึก');
   const leave = el('button', { className: 'btn', type: 'button', onclick: () => {
     if (!confirm(`นำ ${student.name} ออกจากห้อง ${room.name} ไหม\n\nบัญชี งาน และคะแนนยังเก็บไว้ แต่จะไม่อยู่ในหน้าห้องนี้และไฟล์ส่งออกของห้องนี้ ถ้าจะให้กลับมา ให้นำเข้ารหัสประจำตัวเดิมอีกครั้ง`)) return;
-    busy(leave, message, 'กำลังนำออก...', async () => { await saveRoster('leaveClass', { studentId: student.studentId, classId }); });
+    busy(leave, message, 'กำลังนำออก...', async () => { await saveRoster('leaveClass', { studentId: student.studentId, classId }, () => `นำ ${student.name} ออกจากห้องแล้ว`); });
   } }, 'นำออกจากห้องนี้');
   const onsubmit = (event) => {
     event.preventDefault();
     busy(save, message, 'กำลังบันทึก...', async () => {
-      await saveRoster('saveStudent', { studentId: student.studentId, name: name.value, nickname: nickname.value, email: email.value, inSample: inSample.checked });
+      await saveRoster('saveStudent', { studentId: student.studentId, name: name.value, nickname: nickname.value, email: email.value, inSample: inSample.checked }, () => `บันทึกข้อมูลของ ${name.value} แล้ว`);
     });
   };
-  return el('form', { className: 'panel stack', onsubmit }, el('h3', {}, `แก้ไขข้อมูล: รหัส ${student.studentId}`),
+  return el('form', { className: 'stack', onsubmit }, el('h3', {}, `แก้ไขข้อมูล: รหัส ${student.studentId}`),
     el('div', { className: 'row' }, el('label', {}, 'ชื่อ', name), el('label', {}, 'ชื่อเล่น', nickname), el('label', {}, 'อีเมล', email)),
     el('small', {}, 'เว้นช่องอีเมลว่างได้ ถ้าเด็กยังไม่มีอีเมล'),
     el('label', {}, inSample, ' เป็นกลุ่มตัวอย่างของงานวิจัย'),
     el('div', { className: 'row spread' }, el('div', { className: 'row' }, save, el('button', { className: 'btn', type: 'button', onclick: close }, 'ยกเลิก')), leave), message);
 }
 
-function askNewPassword(student, button) {
-  const password = prompt(`รหัสผ่านใหม่ของ ${student.name} (อย่างน้อย 6 ตัว) จดไว้ก่อนกดตกลง เพราะเปิดดูทีหลังไม่ได้`, randomPassword());
-  if (password === null) return;
+function passwordForm(student, close) {
+  const password = el('input', { value: randomPassword(), required: true, minLength: 6, maxLength: 50, autocomplete: 'off' });
   const message = el('p', { className: 'message', role: 'status' });
-  button.after(message);
-  busy(button, message, 'กำลังบันทึก...', async () => {
-    await saveApi('resetPassword', { studentId: student.studentId, password });
-    student.hasPassword = true;
-    return 'ตั้งรหัสใหม่แล้ว';
-  });
+  const save = el('button', { className: 'btn btn-pink' }, 'ใช้รหัสนี้');
+  const cancel = el('button', { className: 'btn', type: 'button', onclick: close }, 'ยกเลิก');
+  const onsubmit = (event) => {
+    event.preventDefault();
+    busy(save, message, 'กำลังบันทึก...', async () => {
+      await saveApi('resetPassword', { studentId: student.studentId, password: password.value });
+      student.hasPassword = true;
+      password.readOnly = true;
+      save.hidden = true;
+      cancel.textContent = 'ปิด';
+      return savedNote('ใช้รหัสนี้ได้แล้ว จดหรือบอกเด็กก่อนกดปิด เพราะเปิดดูอีกไม่ได้');
+    });
+  };
+  return el('form', { className: 'stack', onsubmit, oninput: (event) => event.stopPropagation() }, el('h3', {}, `รหัสผ่านใหม่ของ ${student.name} (${student.username})`),
+    el('div', { className: 'row' }, el('label', {}, 'ใช้รหัสที่เว็บสุ่มให้ หรือพิมพ์เอง 6 ตัวขึ้นไป', password), save, cancel), message);
 }
 
 function roomForms() {
@@ -74,7 +110,7 @@ function roomForms() {
 function hiddenClasses() {
   const message = el('p', { className: 'message', role: 'status' });
   return el('section', { className: 'panel stack' }, el('h3', {}, 'ห้องที่ซ่อนอยู่'), ...roster.hiddenClasses.map((room) => {
-    const button = el('button', { className: 'btn', type: 'button', onclick: () => busy(button, message, 'กำลังบันทึก...', async () => { await saveRoster('saveClass', { ...room, active: true }); }) }, 'แสดงห้อง');
+    const button = el('button', { className: 'btn', type: 'button', onclick: () => busy(button, message, 'กำลังบันทึก...', async () => { await saveRoster('saveClass', { ...room, active: true }, () => `แสดงห้อง ${room.name} แล้ว`); }) }, 'แสดงห้อง');
     return el('div', { className: 'row spread' }, `${room.name} · ${room.subject}`, button);
   }), message);
 }
@@ -87,17 +123,17 @@ function classForm(room) {
   const button = el('button', { className: 'btn btn-blue' }, room ? 'บันทึกห้อง' : 'สร้างห้อง');
   const hide = el('button', { className: 'btn', type: 'button', onclick: () => {
     if (!confirm(`ซ่อนห้อง ${room.name} ไหม\n\nห้องจะหายจากรายการ แต่ข้อมูลยังอยู่ครบ กด "แสดงห้อง" ให้กลับมาได้\nนักเรียนในห้องยังเข้าระบบได้ และข้อมูลยังอยู่ในไฟล์ส่งออกแบบ "ทุกห้อง"`)) return;
-    busy(hide, message, 'กำลังซ่อน...', async () => { await saveRoster('saveClass', { ...room, active: false }); });
+    busy(hide, message, 'กำลังซ่อน...', async () => { await saveRoster('saveClass', { ...room, active: false }, () => `ซ่อนห้อง ${room.name} แล้ว`); });
   } }, 'ซ่อนห้องนี้');
   const message = el('p', { className: 'message', role: 'status' });
   const onsubmit = (event) => {
     event.preventDefault();
     busy(button, message, 'กำลังบันทึก...', async () => {
       const values = { name: name.value, subject: subject.value };
-      if (room) await saveRoster('saveClass', { ...room, ...values });
+      if (room) await saveRoster('saveClass', { ...room, ...values }, () => 'บันทึกห้องแล้ว');
       else {
-        ({ classId } = await saveRoster('createClass', values));
-        render();
+        studentTab = 1; // ห้องใหม่ยังว่าง ขั้นต่อไปคือเพิ่มนักเรียน
+        await saveRoster('createClass', values, () => `สร้างห้อง ${name.value} แล้ว เพิ่มนักเรียนต่อได้เลย`);
       }
     });
   };
@@ -132,8 +168,12 @@ function addForm() {
 }
 
 async function addStudents(students, inSample) {
-  const { added, updated } = await saveRoster('importStudents', { rows: students, inSample });
-  showImported(students.filter((s) => added.includes(s.studentId)), updated);
+  await saveRoster('importStudents', { rows: students, inSample }, ({ added, updated }) => {
+    const fresh = students.filter((s) => added.includes(s.studentId));
+    newAccounts.push(...fresh.map((s) => [roster.students.find((r) => r.studentId === s.studentId).username, s.name, s.password]));
+    if (fresh.length) accountsCopied = false;
+    return `เพิ่มใหม่ ${fresh.length} คน แก้ข้อมูลเดิม ${updated} คน`;
+  });
 }
 
 function importForm() {
@@ -166,7 +206,8 @@ function importForm() {
     el('h3', {}, 'นำเข้ารายชื่อทั้งห้อง'),
     el('p', { className: 'muted' }, `เลือกไฟล์ CSV หรือคัดลอกจากตารางมาวาง เรียงคอลัมน์ตามนี้: ${IMPORT_COLUMNS.join(', ')}`),
     el('div', {}, el('button', { className: 'btn btn-blue', type: 'button', onclick: () => saveCsv({ header: IMPORT_COLUMNS, rows: [] }, 'ไฟล์รายชื่อนักเรียน') }, 'ดาวน์โหลดไฟล์ตัวอย่าง')),
-    el('p', { className: 'rule' }, 'กรอกหนึ่งคนต่อหนึ่งแถว เด็กเข้าเว็บด้วยชื่อผู้ใช้ S ตามด้วยรหัสประจำตัว ช่องอีเมลเว้นว่างได้ ช่องชั้น/ห้องต้องตรงกับชื่อห้องในเว็บ รหัสผ่านต้องยาว 6 ตัวขึ้นไป เว้นว่างไว้เว็บจะสุ่มให้ รหัสที่ขึ้นต้นด้วย 0 โปรแกรมตารางอาจตัด 0 ทิ้ง ให้ดูตารางตรวจทานก่อนกดนำเข้า ไฟล์ที่มีรหัสผ่านให้เก็บไว้ในที่ที่ครูเปิดได้คนเดียว'),
+    el('ul', { className: 'rule rules' }, ...['กรอกหนึ่งคนต่อหนึ่งแถว เด็กเข้าเว็บด้วยชื่อผู้ใช้ S ตามด้วยรหัสประจำตัว', 'ช่องชั้น/ห้องต้องตรงกับชื่อห้องในเว็บ', 'ช่องชื่อเล่นและอีเมลเว้นว่างได้',
+      'รหัสผ่านต้องยาว 6 ตัวขึ้นไป เว้นว่างไว้เว็บจะสุ่มให้', 'รหัสที่ขึ้นต้นด้วย 0 โปรแกรมตารางอาจตัด 0 ทิ้ง ดูตารางตรวจทานก่อนกดนำเข้า', 'ไฟล์ที่มีรหัสผ่าน เก็บไว้ในที่ที่ครูเปิดได้คนเดียว'].map((text) => el('li', {}, text))),
     file, el('label', {}, 'รายชื่อ', text),
     el('label', {}, inSample, SAMPLE_LABEL),
     output, button, message);
@@ -180,20 +221,20 @@ function passwordNote([studentId, , , , , password]) {
 }
 
 // แสดงรหัสครั้งเดียว ระบบเก็บแบบแปลงแล้ว เปิดดูย้อนหลังไม่ได้
-function showImported(students, updated) {
-  const summary = `เพิ่มใหม่ ${students.length} คน แก้ข้อมูลเดิม ${updated} คน`;
-  const box = el('section', { className: 'panel stack' }, el('h3', {}, 'บันทึกรายชื่อแล้ว'), el('p', {}, summary));
-  if (students.length) {
-    const cells = students.map((s) => [roster.students.find((r) => r.studentId === s.studentId).username, s.name, s.password]);
-    const headers = ['ชื่อผู้ใช้', 'ชื่อ', 'รหัสผ่าน'];
-    const copy = el('button', { className: 'btn btn-blue', type: 'button', onclick: async () => {
-      await navigator.clipboard.writeText([headers, ...cells].map((c) => c.join('\t')).join('\n'));
-      copy.textContent = 'คัดลอกแล้ว';
-    } }, 'คัดลอกรหัสทั้งหมด');
-    box.append(el('p', { className: 'message' }, 'รหัสผ่านแสดงครั้งเดียว คัดลอกเก็บไว้ก่อนออกจากหน้านี้'), copy, table(headers, cells));
-  }
-  $('page').firstChild.after(box);
-  box.scrollIntoView();
+function accountBox() {
+  const headers = ['ชื่อผู้ใช้', 'ชื่อ', 'รหัสผ่าน'];
+  const message = el('p', { className: 'message', role: 'status' });
+  const copy = el('button', { className: 'btn btn-blue', type: 'button', onclick: () => busy(copy, message, '', async () => {
+    try {
+      await navigator.clipboard.writeText([headers, ...newAccounts].map((c) => c.join('\t')).join('\n'));
+    } catch {
+      throw new Error('คัดลอกเองไม่ได้ ลากเลือกตารางข้างล่างแล้วกด Ctrl+C');
+    }
+    accountsCopied = true;
+    return savedNote('คัดลอกแล้ว วางใน Excel หรือ Word ได้เลย');
+  }) }, `คัดลอกรหัสทั้งหมด (${newAccounts.length} คน)`);
+  return el('section', { className: 'panel stack' }, el('h3', {}, 'รหัสผ่านของนักเรียนใหม่'),
+    el('p', { className: 'message' }, 'รหัสผ่านแสดงครั้งเดียว คัดลอกเก็บไว้ก่อนออกจากหน้านี้'), el('div', {}, copy), message, table(headers, newAccounts));
 }
 
 // เลข 8 หลัก เด็กพิมพ์ง่าย

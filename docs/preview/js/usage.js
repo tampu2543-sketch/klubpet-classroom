@@ -5,25 +5,31 @@ const DATE_TIME = new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium', timeSt
 const showTime = (iso) => (iso ? DATE_TIME.format(new Date(iso)) : '-');
 const minutes = (sec) => (sec / 60).toFixed(1);
 
+// #student คือรายชื่อทั้งห้อง #student/รหัส คือหน้าของคนนั้น ปุ่มย้อนกลับจึงใช้ได้
 function usagePage() {
-  const page = el('div', { className: 'stack' }, el('p', { className: 'panel' }, 'กำลังเปิด...'));
-  callApi('usage', { classId }).then(({ lessons, accesses, videos }) => {
-    const detail = el('div', { className: 'stack' });
-    const rows = roster.students.filter((s) => s.classIds.includes(classId)).map((student) => {
-      const mine = accesses.filter((a) => a.studentId === student.studentId).reverse();
-      const steps = lessons.filter((l) => l.studentId === student.studentId);
-      const watched = videos.filter((v) => v.studentId === student.studentId);
-      const open = () => {
-        detail.replaceChildren(...studentUsage(student, steps, mine, watched));
-        detail.scrollIntoView({ behavior: 'smooth' });
-      };
-      return [student.studentId, student.name, String(mine.length), showTime(mine[0]?.at), deviceSummary(mine),
-        minutes(watched.reduce((sum, v) => sum + v.watchedSec, 0)), el('button', { className: 'btn', type: 'button', onclick: open }, 'ดู')];
-    });
-    page.replaceChildren(el('section', { className: 'panel stack' }, el('h3', {}, 'สรุปการเข้าใช้'),
-      rows.length ? table(['รหัส', 'ชื่อ', 'เข้าใช้ (ครั้ง)', 'เข้าใช้ล่าสุด', 'อุปกรณ์', 'วิดีโอ (นาที)', ''], rows) : 'ยังไม่มีนักเรียนในห้องนี้'), detail);
-  }).catch((err) => page.replaceChildren(el('p', { className: 'panel message' }, err.message)));
-  return page;
+  const students = classStudents();
+  if (!students.length) return noStudents();
+  const index = students.findIndex((s) => s.studentId === location.hash.split('/')[1]);
+  return loadPage((page) => showLatest('usage', { classId }, ({ lessons, accesses, videos }) => {
+    const ofStudent = (rows, student) => rows.filter((row) => row.studentId === student.studentId);
+    const visits = (student) => ofStudent(accesses, student).reverse();
+    if (index >= 0) {
+      const student = students[index];
+      const jump = (to, text) => (to ? linkButton('#student/' + to.studentId, text, '') : '');
+      page.replaceChildren(
+        el('div', { className: 'row who' }, linkButton('#student', 'รายชื่อทั้งห้อง', 'btn-blue'), el('h3', {}, student.name), jump(students[index - 1], '← คนก่อนหน้า'), jump(students[index + 1], 'คนถัดไป →')),
+        ...studentUsage(student, ofStudent(lessons, student), visits(student), ofStudent(videos, student)));
+      return;
+    }
+    const view = table(['ชื่อ', 'เข้าใช้ (ครั้ง)', 'เข้าใช้ล่าสุด', 'อุปกรณ์', 'วิดีโอ (นาที)'], students.map((student) => {
+      const mine = visits(student);
+      return [el('a', { href: '#student/' + student.studentId, className: 'name-link' }, student.name, el('small', {}, student.studentId)), String(mine.length), showTime(mine[0]?.at), deviceSummary(mine),
+        minutes(sum(ofStudent(videos, student).map((v) => v.watchedSec)))];
+    }));
+    view.classList.add('wide-names');
+    page.replaceChildren(el('section', { className: 'panel stack' }, el('h3', {}, 'สรุปการเข้าใช้'), el('small', {}, 'กดชื่อเพื่อดูบทเรียน คะแนน และงานที่ส่งของคนนั้น'),
+      rowFilter('student', view, students, [['ทุกคน', () => true], ['ยังไม่เคยเข้าใช้', (s) => !visits(s).length]]), view));
+  }));
 }
 
 function deviceSummary(accesses) {

@@ -16,6 +16,13 @@ function star() {
   return holder;
 }
 
+// เครื่องหมายถูกเด้งครั้งเดียวเมื่อทำเสร็จ ไม่ใช้ดาว เพราะดาวคือดาวที่ได้จริง
+function cheer() {
+  const box = el('span', { className: 'cheer' }, '✓', ...Array.from({ length: 8 }, () => el('i')));
+  box.setAttribute('aria-hidden', 'true');
+  return box;
+}
+
 function bar(part, total) {
   const fill = el('span');
   fill.style.width = `${total ? Math.min(100, (part / total) * 100) : 0}%`;
@@ -24,8 +31,20 @@ function bar(part, total) {
 
 // เปิดหน้าที่ต้องรอข้อมูลจากหลังบ้าน
 function loadPage(work) {
-  const page = el('div', { className: 'stack' }, el('p', { className: 'panel' }, 'กำลังเปิด...'));
-  work(page).catch((err) => page.replaceChildren(el('p', { className: 'panel message' }, err.message)));
+  const page = el('div', { className: 'stack' });
+  async function open() {
+    const note = el('p', { className: 'message', role: 'status' });
+    const box = el('section', { className: 'panel stack' }, note);
+    page.replaceChildren(box);
+    try {
+      await waitFor(() => work(page), note, 'กำลังเปิด...');
+    } catch (err) {
+      say(note, 'bad', err.message);
+      box.append(el('div', {}, el('button', { className: 'btn btn-pink', type: 'button', onclick: open }, 'ลองใหม่')));
+      if (!box.isConnected) page.prepend(box); // มีข้อมูลเดิมแสดงอยู่ ไม่ลบทิ้ง
+    }
+  }
+  open();
   return page;
 }
 
@@ -42,6 +61,8 @@ async function showLatest(action, data, draw) {
   if (lastReplies.get(key) !== old) draw(reply);
 }
 
+const isWatching = (topic) => topic.state === 'learning' && topic.hasVideo && !topic.videoDone;
+const nextStep = (topic) => (isWatching(topic) ? 'ดูวิดีโอ' : topic.state === 'learning' && topic.learned ? 'ส่งงาน' : isTask(topic) ? 'อ่านโจทย์' : 'อ่านสรุป');
 const currentTopic = (topics) => topics.find((t) => ['new', 'learning'].includes(t.state));
 const goLearn = (topic) => (topic ? linkButton('#lesson/' + topic.topicId, 'ไปเรียนต่อ') : '');
 
@@ -58,13 +79,14 @@ function homePage() {
     page.replaceChildren(
       el('section', { className: 'panel wood hero' },
         el('div', {}, el('p', {}, UNIT_TITLE), el('h1', {}, 'สวัสดี ' + (user.nickname || user.name)),
-          el('p', {}, now ? `ตอนนี้เรียนอยู่: ${now.title}` : 'เรียนครบทุกเรื่องที่เปิดแล้ว')),
+          el('p', {}, now ? `ตอนนี้เรียนอยู่: ${now.title}` : 'เรียนครบทุกเรื่องที่เปิดแล้ว'),
+          now ? el('p', {}, el('b', {}, 'ต้องทำต่อไป: ' + nextStep(now))) : ''),
         el('div', { className: 'stack' },
           el('div', { className: 'starbadge' }, star(), el('div', {}, el('small', {}, 'ดาวที่สะสมได้'), el('b', {}, `${video + work + bonus} ดาว`),
             el('small', {}, `ดูวิดีโอจบ ${video} · ภารกิจ ${work} · โบนัสครู ${bonus}`))),
           goLearn(now))),
       el('div', { className: 'stats' },
-        el('div', { className: 'panel row' }, ring, el('div', {}, el('small', {}, 'ความคืบหน้ารวม'), el('b', {}, `เรียนจบ ${finished} จาก ${episodes.length}`))),
+        el('div', { className: 'panel row' }, ring, el('div', {}, el('small', {}, 'ความคืบหน้ารวม'), el('b', {}, `เรียนจบ ${finished} เรื่อง`))),
         el('div', { className: 'panel' }, el('small', {}, 'ดูวิดีโอจบรอบแรก'), el('b', {}, `${topics.filter((t) => t.videoDone).length} เรื่อง`)),
         el('div', { className: 'panel' }, el('small', {}, 'แบบทดสอบ'), finishedTests)),
       table(['เรื่อง', 'สถานะ', 'ดาวที่ได้'], topics.map((t) => [isTask(t) ? t.title : `${t.sort} ${t.title}`, pill(STATES[t.state]), starText(t)])),
@@ -90,7 +112,7 @@ function lessonsPage() {
 }
 
 function topicCard(topic, previous) {
-  const watching = topic.state === 'learning' && topic.hasVideo && !topic.videoDone;
+  const watching = isWatching(topic);
   const open = ['done', 'learning', 'new'].includes(topic.state);
   const parts = isTask(topic) ? ['โจทย์', topic.hasVideo && 'วิดีโอ', 'ส่งงาน']
     : ['สรุป', topic.hasVideo && 'วิดีโอ', topic.kind === 'worksheet' ? 'ใบงานกระดาษ' : 'ชิ้นงานฝึกปฏิบัติ'];
@@ -102,7 +124,7 @@ function topicCard(topic, previous) {
       sum(topic.stars) ? el('span', { className: 'got' }, star(), `${sum(topic.stars)} ดาว`) : '',
       open ? linkButton('#lesson/' + topic.topicId, { done: 'ทบทวน', learning: 'เรียนต่อ', new: 'เริ่มเรียน' }[topic.state], topic.state === 'done' ? '' : 'btn-blue') : ''),
     waitsForScore(topic) ? el('small', {}, 'ส่งงานแล้ว รอตรวจ') : '',
-    topic.state === 'locked' ? el('p', { className: 'lock-note' }, `เรียน "${previous.title}" ให้จบก่อน`) : '');
+    topic.state === 'locked' ? el('p', { className: 'lock-note' }, icon('lock'), `เรียน "${previous.title}" ให้จบก่อน`) : '');
 }
 
 function lessonPage(topicId) {
@@ -135,15 +157,19 @@ function lessonPage(topicId) {
     page.replaceChildren(
       el('p', {}, el('a', { href: teacher ? '#manage' : '#lessons' }, teacher ? '‹ กลับไปจัดการเรื่องเรียน (หน้านี้คือหน้าที่นักเรียนเห็น)' : '‹ กลับไปรายการเรื่อง')),
       el('h2', {}, isTask(lesson) ? lesson.title : `ตอนที่ ${lesson.sort} ${lesson.title}`),
-      el('div', { className: 'steps' }, ...names.map((step, i) => {
+      el('div', { className: 'steps' }, ...names.map((step) => {
         const button = el('button', { type: 'button', className: `step ${step === name ? 'now' : finished[step] ? 'done' : ''}`, disabled: !canOpen[step](), onclick: () => showStep(step) },
-          el('span', {}, finished[step] && step !== name ? '✓' : String(i + 1)), labels[step]);
+          finished[step] && step !== name ? el('span', {}, '✓') : icon(canOpen[step]() ? step : 'lock'), labels[step]);
         if (step === name) button.setAttribute('aria-current', 'step');
         return button;
       })),
       { summary: summaryStep, video: videoStep, mission: missionStep }[name]());
-    window.scrollTo({ top: 0 });
+    if (name === 'video') showPlayer();
+    else window.scrollTo({ top: 0 });
   }
+
+  // จอเตี้ยก็เห็นวิดีโอพร้อมปุ่มเล่นทันที
+  const showPlayer = () => page.querySelector('.video')?.scrollIntoView();
 
   function summaryStep() {
     if (!teacher) {
@@ -168,26 +194,29 @@ function lessonPage(topicId) {
     const last = clip === lesson.videos.at(-1);
     const next = el('button', { className: 'btn btn-pink', type: 'button', disabled: !teacher && !clip.progress.done, onclick: async () => {
       next.disabled = true;
-      await (last ? load('mission') : reloadClip(lesson.videos.indexOf(clip) + 1)).catch((err) => { note.textContent = err.message; next.disabled = false; });
+      await (last ? load('mission') : reloadClip(lesson.videos.indexOf(clip) + 1)).catch((err) => { say(note, 'bad', err.message); next.disabled = false; });
     } }, last ? (isTask(lesson) ? 'ไปส่งงาน' : 'ไปทำภารกิจ') : 'ดูคลิปต่อไป');
-    const note = el('p', { className: 'message', role: 'status' });
+    const note = el('p', { className: 'message', role: 'status' }, next.disabled ? 'ดูวิดีโอให้จบก่อน แล้วปุ่มนี้จะกดได้' : '');
 
     async function reloadClip(index) {
       lesson = await callApi('lesson', { topicId });
       if (!page.isConnected) return;
       closePage();
       box.replaceWith(videoStep(lesson.videos[index]));
+      showPlayer();
     }
 
     box.append(
       el('div', { className: 'row' }, ...lesson.videos.map((v, i) => el('button', {
         type: 'button', className: `pill ${v === clip ? 'p-now' : v.progress.done ? 'p-ok' : v.open ? 'p-todo' : 'p-lock'}`, disabled: !v.open || v === clip,
-        onclick: () => reloadClip(i).catch((err) => { note.textContent = err.message; }),
+        onclick: () => reloadClip(i).catch((err) => say(note, 'bad', err.message)),
       }, `วิดีโอ ${i + 1} · ${clock(v.durationSec)} · ${v === clip ? 'กำลังดู' : v.progress.done ? 'ดูจบแล้ว' : v.open ? 'ยังไม่จบ' : 'ล็อกอยู่'}`))),
       videoPlayer(clip, () => {
         next.disabled = false;
-        note.textContent = last ? 'ดูครบแล้ว ได้ 10 ดาว' : 'ดูจบแล้ว ไปคลิปต่อไปได้เลย';
-      }),
+        say(note, 'ok', last ? 'เก่งมาก ดูครบแล้ว ได้ 10 ดาว' : 'ดูจบแล้ว ไปคลิปต่อไปได้เลย');
+        if (last) note.before(cheer());
+        next.scrollIntoView({ block: 'center' });
+      }, () => { note.textContent = ''; }),
       el('div', { className: 'row' }, next, note));
     return box;
   }
@@ -201,14 +230,18 @@ function lessonPage(topicId) {
 // ภาพอยู่ในไดรฟ์ที่ไม่แชร์ จึงขอผ่านหลังบ้านครั้งเดียวแล้วจำไว้ในเครื่อง
 function topicImage(topicId, imageId, imageSize) {
   const img = el('img', { alt: 'อินโฟกราฟิกของเรื่องนี้', hidden: true });
-  const note = el('p', { className: 'muted' }, 'กำลังเปิดภาพ...');
+  const note = el('p', { className: 'muted' });
   img.style.width = imageSize + 'px';
-  loadImage(topicId, imageId).then((blob) => {
-    img.src = URL.createObjectURL(blob);
-    img.onload = () => URL.revokeObjectURL(img.src);
-    img.hidden = false;
-    note.remove();
-  }).catch((err) => { note.textContent = 'เปิดภาพไม่ได้: ' + err.message; });
+  const open = () => {
+    note.textContent = 'กำลังเปิดภาพ...';
+    loadImage(topicId, imageId).then((blob) => {
+      img.src = URL.createObjectURL(blob);
+      img.onload = () => URL.revokeObjectURL(img.src);
+      img.hidden = false;
+      note.remove();
+    }).catch((err) => note.replaceChildren('เปิดภาพไม่ได้: ' + err.message, el('br'), el('button', { className: 'btn', type: 'button', onclick: open }, 'เปิดภาพอีกครั้ง')));
+  };
+  open();
   return el('div', { className: 'figure' }, img, note);
 }
 

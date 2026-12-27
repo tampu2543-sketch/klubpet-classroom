@@ -10,13 +10,13 @@ async function callApi(action, data = {}, token = sessionStorage.getItem(TOKEN_K
   for (let tries = 1; ; tries++) {
     const reply = await send(body);
     if (reply.ok) return reply.data;
-    if (reply.expired) showLogin(reply.error);
-    if (!reply.retry || tries === MAX_TRIES) throw new Error(reply.error);
+    if (reply.expired && token === sessionStorage.getItem(TOKEN_KEY)) showLogin(reply.error); // คำตอบที่มาช้าของคนก่อนต้องไม่พาคนใหม่ออก
+    if (!reply.retry || tries === MAX_TRIES) throw Object.assign(new Error(reply.error), { retry: reply.retry });
     await wait(2 ** tries * 500 * (0.5 + Math.random()));
   }
 }
 
-const saveApi = (action, data) => callApi(action, { ...data, requestId: crypto.randomUUID() });
+const saveApi = (action, data, token) => callApi(action, { ...data, requestId: crypto.randomUUID() }, token);
 
 async function send(body) {
   try {

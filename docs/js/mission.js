@@ -99,7 +99,7 @@ function missionCard(mission, title, justSent, afterSend) {
     el('div', { className: 'row spread' }, el('h3', {}, title), pill(sent.length ? ['ส่งแล้ว', 'p-ok'] : mission.required ? ['ต้องส่ง', 'p-now'] : ['ไม่บังคับ', 'p-todo'])),
     el('p', { className: 'summary-text' }, mission.prompt),
     sent.length && !answered ? el('ul', { className: 'versions' }, ...sent.map((s) => el('li', {}, `ฉบับที่ ${s.version}: ${s.fileName || s.text}`))) : '',
-    ...work,
+    ...(sent.length && !answered ? [el('details', { open: !!draft.saved }, el('summary', {}, 'อยากแก้แล้วส่งใหม่'), el('div', { className: 'stack' }, ...work))] : work),
     message);
 }
 

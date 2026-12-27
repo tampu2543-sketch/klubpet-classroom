@@ -143,7 +143,10 @@ const gridPage = () => scorePage('grid', (box, { topics, fullScore }, students) 
     return bad ? `คะแนนในช่องสีแดง ${bad} คนยังไม่ได้บันทึก เพราะต้องเป็นเลข 0 ถึง ${fullScore}` : saving || pending.size ? 'auto' : false;
   };
   window.addEventListener('online', flush); // เน็ตกลับมาแล้วส่งที่ค้างให้เอง
-  leavePage = () => { window.removeEventListener('online', flush); flush(); };
+  leavePage = () => {
+    window.removeEventListener('online', flush);
+    if (user?.role === 'teacher') flush(); // หมดเวลาแล้วนักเรียนล็อกอินต่อ ห้ามส่งคะแนนด้วยเซสชันของนักเรียน
+  };
 
   const half = Math.ceil(rows.length / 2);
   box.replaceChildren(el('section', { className: 'panel stack' },

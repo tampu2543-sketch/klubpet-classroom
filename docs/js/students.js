@@ -52,7 +52,10 @@ async function saveRoster(action, data, note) {
   setRoster(reply.roster);
   if (reply.classId) ({ classId } = reply);
   rosterNote = savedNote(note(reply));
-  if (location.hash !== '#students') return; // ครูไปหน้าอื่นแล้วระหว่างรอ กลับมาจะเห็นข้อความและรหัสผ่านใหม่
+  if (location.hash !== '#students') { // ครูไปหน้าอื่นแล้วระหว่างรอ กลับมาจะเห็นข้อความและรหัสผ่านใหม่
+    if (user && !accountsCopied) alert('เพิ่มนักเรียนแล้ว เปิดเมนู "นักเรียนและห้อง" เพื่อคัดลอกรหัสผ่านใหม่ก่อนออกจากระบบ');
+    return;
+  }
   leavePage = () => {}; // วาดหน้าเดิมใหม่ รหัสผ่านที่ยังไม่ได้คัดลอกต้องอยู่ต่อ
   render();
   scrollTo(0, 0);

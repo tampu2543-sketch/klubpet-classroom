@@ -90,13 +90,14 @@ async function login(action, data) {
     if (!err.retry) clearPassword(); // เน็ตหลุดไม่ต้องพิมพ์รหัสใหม่
     showLogin(err.message);
     if (action === 'loginPassword') $('password-form').password.focus();
+    $('login-message').scrollIntoView({ block: 'nearest' }); // จอเตี้ยต้องเห็นข้อความด้วย
   }
   button.disabled = false;
 }
 
 function openApp({ roster: list, ...profile }) {
-  const resume = unsaved() && user?.role === 'teacher' && profile.role === 'teacher';
-  if (!resume) forgetUser();
+  const keepPage = unsaved() && user?.role === 'teacher' && profile.role === 'teacher';
+  if (!keepPage) forgetUser();
   user = profile;
   if (list) setRoster(list);
   $('opening').hidden = true;
@@ -107,7 +108,7 @@ function openApp({ roster: list, ...profile }) {
   $('user-name').textContent = user.role === 'teacher' ? 'คุณครู' : user.nickname || user.name;
   $('user-role').textContent = user.role === 'teacher' ? 'ผู้สอน' : 'นักเรียน';
   $('room-line').textContent = ['วิทยาการคำนวณ', ...(user.classes || [])].join(' · ');
-  if (!resume) render();
+  if (!keepPage) render();
 }
 
 function setRoster(list) {

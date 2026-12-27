@@ -9,10 +9,11 @@ const index = new URL('index.html', docs);
 export const readIndex = () => readFileSync(index, 'utf8');
 
 export function stamp(html) {
+  const text = (content) => content.replace(/\r/g, ''); // Windows กับ git ใช้ท้ายบรรทัดต่างกัน รหัสรุ่นต้องเท่ากัน
   const setVersion = (version) => html.replace(/data-version="\w+"/, `data-version="${version}"`).replace(/\?v=\w+/g, `?v=${version}`);
-  const hash = createHash('sha256').update(setVersion('0'));
+  const hash = createHash('sha256').update(text(setVersion('0')));
   for (const folder of ['css/', 'js/']) {
-    for (const file of readdirSync(new URL(folder, docs)).sort()) hash.update(readFileSync(new URL(folder + file, docs)));
+    for (const file of readdirSync(new URL(folder, docs)).sort()) hash.update(text(readFileSync(new URL(folder + file, docs), 'utf8')));
   }
   return setVersion(hash.digest('hex').slice(0, 10));
 }

@@ -132,7 +132,7 @@ function checkImport(rawRows, students, classes) {
       const row = {
         studentId,
         ...checkPerson(raw, studentId, emailOwner),
-        password: raw.password,
+        password: checkPassword(raw.password),
         classIds: classes.filter((c) => c.name === String(raw.className).trim()).map((c) => c.class_id),
       };
       if (!/^\w{1,20}$/.test(row.studentId)) throw userError('รหัสประจำตัวต้องเป็นตัวเลขหรืออักษรอังกฤษ');
@@ -162,10 +162,14 @@ function resetPassword(req) {
   return {};
 }
 
-function newPassword(password) {
+function checkPassword(password) {
   if (typeof password !== 'string' || password.length < 6 || password.length > 50) throw userError('รหัสผ่านต้องยาว 6 ถึง 50 ตัว');
+  return password;
+}
+
+function newPassword(password) {
   const salt = Utilities.getUuid();
-  return { password_salt: salt, password_hash: hashPassword(password, salt) };
+  return { password_salt: salt, password_hash: hashPassword(checkPassword(password), salt) };
 }
 
 // ข้อความสั้นที่ครูกรอก กันช่องว่างและข้อความที่ชีตจะอ่านเป็นสูตร

@@ -1,6 +1,6 @@
 // หน้าครู: สร้าง แก้ และซ่อนห้อง นำเข้าและแก้รายชื่อ และตั้งรหัสผ่านสำรองใหม่
 
-const IMPORT_COLUMNS = ['รหัสประจำตัว', 'ชื่อ', 'ชื่อเล่น', 'อีเมล', 'ชั้น/ห้อง'];
+const IMPORT_COLUMNS = ['รหัสประจำตัว', 'ชื่อ', 'ชื่อเล่น', 'อีเมล', 'ชั้น/ห้อง', 'รหัสผ่าน'];
 
 function studentsPage() {
   return el('div', { className: 'stack' }, studentList(), importForm(), ...roomForms());
@@ -120,13 +120,13 @@ function importForm() {
     rows = parseRows(text.value);
     button.disabled = !rows.length;
     message.textContent = '';
-    output.replaceChildren(...(rows.length ? [el('p', {}, `อ่านได้ ${rows.length} คน ตรวจให้ถูกก่อนกดนำเข้า`), table(IMPORT_COLUMNS, rows)] : []));
+    output.replaceChildren(...(rows.length ? [el('p', {}, `อ่านได้ ${rows.length} คน ตรวจให้ถูกก่อนกดนำเข้า`), table(IMPORT_COLUMNS, rows.map((row) => [...row.slice(0, -1), passwordNote(row)]))] : []));
   }
 
   const onsubmit = (event) => {
     event.preventDefault();
-    const students = rows.map(([studentId, name, nickname, email, className]) => (
-      { studentId, name, nickname, email, className, password: randomPassword() }));
+    const students = rows.map(([studentId, name, nickname, email, className, password]) => (
+      { studentId, name, nickname, email, className, password: (!isKnown(studentId) && password) || randomPassword() }));
     busy(button, message, 'กำลังนำเข้า อย่าปิดหน้า...', async () => {
       const { added, updated } = await saveRoster('importStudents', { rows: students, inSample: inSample.checked });
       showImported(students.filter((s) => added.includes(s.studentId)), updated);
@@ -135,9 +135,18 @@ function importForm() {
   return el('form', { className: 'panel stack', onsubmit },
     el('h3', {}, 'นำเข้ารายชื่อ'),
     el('p', { className: 'muted' }, `เลือกไฟล์ CSV หรือคัดลอกจากตารางมาวาง เรียงคอลัมน์ตามนี้: ${IMPORT_COLUMNS.join(', ')}`),
+    el('div', {}, el('button', { className: 'btn btn-blue', type: 'button', onclick: () => saveCsv({ header: IMPORT_COLUMNS, rows: [] }, 'ไฟล์รายชื่อนักเรียน') }, 'ดาวน์โหลดไฟล์ตัวอย่าง')),
+    el('p', { className: 'rule' }, 'กรอกหนึ่งคนต่อหนึ่งแถว ช่องชั้น/ห้องต้องตรงกับชื่อห้องในเว็บ รหัสผ่านต้องยาว 6 ตัวขึ้นไป เว้นว่างไว้เว็บจะสุ่มให้ รหัสที่ขึ้นต้นด้วย 0 โปรแกรมตารางอาจตัด 0 ทิ้ง ให้ดูตารางตรวจทานก่อนกดนำเข้า ไฟล์ที่มีรหัสผ่านให้เก็บไว้ในที่ที่ครูเปิดได้คนเดียว'),
     file, el('label', {}, 'รายชื่อ', text),
     el('label', {}, inSample, ' นักเรียนใหม่เป็นกลุ่มตัวอย่างของงานวิจัย (เอาออกถ้าเป็นกลุ่มทดลองใช้)'),
     output, button, message);
+}
+
+const isKnown = (studentId) => roster.students.some((s) => s.studentId === studentId);
+
+// รหัสของคนที่มีในระบบแล้วไม่เปลี่ยนจากการนำเข้า ต้องใช้ปุ่มรีเซ็ตรหัส
+function passwordNote([studentId, , , , , password]) {
+  return isKnown(studentId) ? 'ใช้รหัสเดิม' : password || 'เว็บสุ่มให้';
 }
 
 // แสดงรหัสครั้งเดียว ระบบเก็บแบบแปลงแล้ว เปิดดูย้อนหลังไม่ได้

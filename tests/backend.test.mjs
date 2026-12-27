@@ -102,7 +102,7 @@ test('มีแถวผิดแม้แถวเดียว ไม่บั�
   const bad = [
     [{ email: 'a@gmail.com' }, /@klubpet/], [{ email: 'kid1@klubpet.ac.th' }, /คนอื่นใช้แล้ว/], [{ email: TEACHER }, /คนอื่นใช้แล้ว/],
     [{ className: 'ป.9/9' }, /ไม่พบห้อง/], [{ name: '' }, /ยังไม่ได้ใส่ชื่อ/], [{ name: '=1+1' }, /เครื่องหมาย/], [{ studentId: 'ก1' }, /รหัสประจำตัว/],
-    [{ studentId: '1004' }, /ซ้ำ/], [{ password: '123' }, /รหัสผ่าน/],
+    [{ studentId: '1004' }, /ซ้ำ/], [{ password: '123' }, /คนที่ 2: รหัสผ่านต้องยาว/],
   ];
   for (const [extra, message] of bad) {
     assert.match(asTeacher('importStudents', { rows: [kid(4), kid(5, extra)] }).error, message);

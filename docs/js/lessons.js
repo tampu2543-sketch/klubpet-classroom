@@ -211,7 +211,7 @@ function lessonPage(topicId) {
         say(note, 'ok', last ? 'เก่งมาก ดูครบแล้ว ได้ 10 ดาว' : 'ดูจบแล้ว ไปคลิปต่อไปได้เลย');
         if (last) note.before(cheer());
         next.scrollIntoView({ block: 'center' });
-      }),
+      }, () => { note.textContent = ''; }),
       el('div', { className: 'row' }, next, note));
     return box;
   }

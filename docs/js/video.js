@@ -24,8 +24,8 @@ function youtubeError(code) {
   return [101, 150].includes(code) ? 'เจ้าของคลิปไม่อนุญาตให้เล่นนอกยูทูบ' : `เปิดคลิปไม่ได้ (รหัส ${code})`;
 }
 
-// onDone ถูกเรียกเมื่อหลังบ้านยืนยันแล้วว่าดูจบ
-function videoPlayer(video, onDone) {
+// onEnd ถูกเรียกเมื่อดูจบในเครื่องนี้ onDone เมื่อหลังบ้านยืนยันแล้วว่าดูจบ
+function videoPlayer(video, onDone, onEnd) {
   const recorder = createRecorder(video);
   const { state } = recorder;
   const watch = createWatch(state, recorder.addEvent);
@@ -42,22 +42,34 @@ function videoPlayer(video, onDone) {
   const time = el('span', { className: 'time' });
   const status = el('p', { role: 'status' });
   const warning = el('p', { className: 'message', role: 'alert' });
-  const saved = el('small', { role: 'status' });
+  const saved = el('p', { className: 'message', role: 'status' });
+  const unsaved = () => state.done && !video.progress.done && user?.role === 'student'; // ดูจบแล้วแต่หลังบ้านยังไม่ยืนยัน
   const box = el('section', { className: 'panel video' }, el('div', { className: 'screen' }, target),
     el('div', { className: 'controls' }, slider, playButton, backButton, fullButton, time), warning);
-  recorder.onsaved = (text, done) => {
-    saved.textContent = text;
+  recorder.onsaved = (err, done) => {
     if (done && !video.progress.done) {
       video.progress.done = true;
-      if (document.fullscreenElement || document.webkitFullscreenElement || box.classList.contains('full')) toggleFull(); // ออกจากเต็มจอให้เห็นว่าทำอะไรต่อ
       onDone();
     }
+    if (unsaved()) {
+      say(saved, 'bad', 'ดูจบแล้ว รอบันทึก ไม่ต้องดูใหม่');
+      saved.append(' ', el('button', { className: 'btn', type: 'button', onclick: sendEnd }, 'ลองใหม่'));
+    } else if (err) say(saved, 'bad', 'ยังบันทึกไม่ได้ จะลองใหม่ให้เอง ดูต่อได้เลย');
+    else say(saved, 'ok', 'บันทึกการดูแล้ว');
+    show();
   };
+
+  function sendEnd() {
+    say(saved, 'wait', 'ดูจบแล้ว กำลังบันทึก ไม่ต้องดูใหม่');
+    onEnd();
+    recorder.send();
+  }
 
   function show() {
     if (document.activeElement !== slider) slider.value = state.lastSec;
     time.textContent = `${clock(state.lastSec)} / ${clock(video.durationSec)}`;
     playButton.textContent = playing ? 'หยุด' : 'เล่น';
+    status.parentNode.hidden = unsaved();
     status.textContent = state.done ? '✓ ดูจบแล้ว ดูซ้ำและเลื่อนไปตรงไหนก็ได้'
       : 'รอบแรกต้องดูจนจบ เลื่อนไปข้างหน้าไม่ได้ แต่ถอยหลังได้';
   }
@@ -114,8 +126,9 @@ function videoPlayer(video, onDone) {
       loop.seek(0, performance.now());
       player.cueVideoById(video.youtubeId); // กลับไปต้นคลิป ไม่ให้ยูทูบแสดงคลิปอื่น
       recorder.keep();
-      if (!video.progress.done) saved.textContent = 'ดูจบแล้ว กำลังบันทึก รอสักครู่';
-      recorder.send();
+      if (document.fullscreenElement || document.webkitFullscreenElement || box.classList.contains('full')) toggleFull(); // ออกจากเต็มจอให้เห็นว่าทำอะไรต่อ
+      if (unsaved()) sendEnd();
+      else recorder.send();
     } else {
       pullBack(back);
       player.playVideo();
@@ -187,8 +200,10 @@ function videoPlayer(video, onDone) {
     });
   }, (err) => warning.replaceChildren(err.message + ' ', el('button', { className: 'btn', type: 'button', onclick: () => { warning.textContent = ''; open(); } }, 'ลองใหม่')));
   open();
+  const view = el('div', { className: 'stack' }, box, saved, el('div', { className: 'rule' }, status));
   show();
-  return el('div', { className: 'stack' }, box, saved, el('div', { className: 'rule' }, status));
+  if (unsaved()) sendEnd(); // เปิดหน้าใหม่ก่อนที่ครั้งก่อนจะบันทึกได้
+  return view;
 }
 
 // เก็บยอดสะสมและเหตุการณ์ไว้ในเครื่อง ส่งไม่สำเร็จก็ยังอยู่ และส่งใหม่ได้โดยไม่นับซ้ำ
@@ -246,10 +261,10 @@ function createRecorder(video) {
         if (dirty || queue.length) store();
         else localStorage.removeItem(key);
       } while (queue.length);
-      recorder.onsaved('บันทึกการดูแล้ว', progress.done);
+      recorder.onsaved(null, progress.done);
     } catch (err) {
       dirty = true;
-      recorder.onsaved(err.message);
+      recorder.onsaved(err);
     }
     sending = false;
   }

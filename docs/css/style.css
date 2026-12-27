@@ -250,3 +250,11 @@ h2[tabindex] { outline: 0; scroll-margin-top: 60px; }
 @media (prefers-reduced-motion: reduce) {
   .saved { animation: none; }
 }
+.filter { align-items: center; }
+.filter > input { flex: 1 1 220px; width: auto; }
+.waiting { align-items: center; }
+.waiting b { font-size: 20px; margin-right: auto; }
+.name-link { display: block; color: var(--blue-dark); font-weight: 600; }
+.name-link small { display: block; font-weight: 400; }
+.wide-names :is(th, td):first-child { position: sticky; left: 0; background: var(--paper); white-space: normal; min-width: 150px; }
+.wide-names th:first-child { background: #F3E4C6; }

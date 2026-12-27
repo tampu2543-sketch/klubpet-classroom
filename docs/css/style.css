@@ -339,6 +339,8 @@ h2[tabindex] { outline: 0; scroll-margin-top: 60px; }
 .wide-names :is(th, td):first-child { position: sticky; left: 0; background: var(--paper); white-space: normal; min-width: 150px; }
 .wide-names th:first-child { background: #F3E4C6; }
 .rules { padding-left: 30px; }
+.row > label { min-width: 0; } /* ช่องเลือกไฟล์กว้างกว่าจอมือถือ */
+.people tr[hidden] + tr:has(> .form-cell) { display: none; } /* ฟอร์มซ่อนและกลับมาพร้อมแถวของเด็กคนนั้น */
 .person small { display: block; }
 .actions { display: flex; gap: 8px; }
 .form-cell { padding: 16px; background: #EAF5FE; white-space: normal; }

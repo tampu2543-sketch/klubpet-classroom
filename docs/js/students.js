@@ -6,11 +6,13 @@ const SAMPLE_LABEL = ' นักเรียนใหม่เป็นกลุ
 let studentTab = 0;
 let newAccounts = []; // รหัสผ่านที่เพิ่งตั้งหรือรีเซ็ต สะสมไว้จนกว่าจะออกจากหน้านี้ แล้วคัดลอกพร้อมกันได้
 let accountsCopied = true;
+let importDraft = { text: '', inSample: true }; // รายชื่อที่วางค้างไว้ เพิ่มทีละคนก่อนแล้วยังอยู่
 let rosterNote = ''; // บอกว่าเพิ่งบันทึกอะไรไป แสดงครั้งเดียวหลังวาดหน้าใหม่
 
 function forgetStudentsPage() {
   newAccounts = [];
   accountsCopied = true;
+  importDraft = { text: '', inSample: true };
   rosterNote = '';
 }
 
@@ -200,8 +202,9 @@ function addForm() {
     el('label', {}, inSample, SAMPLE_LABEL), el('div', {}, button), message);
 }
 
-async function addStudents(students, inSample) {
+async function addStudents(students, inSample, onSaved = () => {}) {
   await saveRoster('importStudents', { rows: students, inSample }, ({ added, updated }) => {
+    onSaved();
     const fresh = students.filter((s) => added.includes(s.studentId));
     keepPasswords(fresh.map((s) => [roster.students.find((r) => r.studentId === s.studentId).username, s.name, s.password]));
     return `เพิ่มใหม่ ${fresh.length} คน แก้ข้อมูลเดิม ${updated} คน`;
@@ -209,19 +212,27 @@ async function addStudents(students, inSample) {
 }
 
 function importForm() {
-  const text = el('textarea', { rows: 6, placeholder: IMPORT_COLUMNS.join(', '), oninput: preview });
+  const text = el('textarea', { rows: 6, value: importDraft.text, placeholder: IMPORT_COLUMNS.join(', '), oninput: preview });
   const file = el('input', { type: 'file', accept: '.csv,.txt', onchange: async () => {
     if (!file.files[0]) return;
-    text.value = decodeThai(await file.files[0].arrayBuffer());
-    preview();
+    const buffer = await file.files[0].arrayBuffer();
+    if (isTextFile(buffer)) {
+      text.value = decodeThai(buffer);
+      preview();
+      return;
+    }
+    file.value = '';
+    if (!text.value) file.form.classList.remove('typed');
+    say(message, 'bad', 'ไฟล์นี้อ่านไม่ได้ ใช้ไฟล์ CSV หรือเปิดไฟล์แล้วคัดลอกจากตารางมาวางในช่องรายชื่อ');
   } });
-  const inSample = el('input', { type: 'checkbox', checked: true });
+  const inSample = el('input', { type: 'checkbox', checked: importDraft.inSample, onchange: () => { importDraft.inSample = inSample.checked; } });
   const button = el('button', { className: 'btn btn-pink', disabled: true }, 'นำเข้ารายชื่อ');
   const message = el('p', { className: 'message', role: 'status' });
   const output = el('div', { className: 'stack' });
   let rows = [];
 
   function preview() {
+    importDraft.text = text.value;
     rows = parseRows(text.value);
     button.disabled = !rows.length;
     message.textContent = '';
@@ -232,9 +243,10 @@ function importForm() {
     event.preventDefault();
     const students = rows.map(([studentId, name, nickname, email, className, password]) => (
       { studentId, name, nickname, email, className, password: (!isKnown(studentId) && password) || randomPassword() }));
-    busy(button, message, 'กำลังนำเข้า อย่าปิดหน้า...', () => addStudents(students, inSample.checked));
+    busy(button, message, 'กำลังนำเข้า อย่าปิดหน้า...', () => addStudents(students, inSample.checked, () => { importDraft = { text: '', inSample: true }; }));
   };
-  return el('form', { className: 'panel stack', onsubmit },
+  preview();
+  return el('form', { className: 'panel stack' + (importDraft.text ? ' typed' : ''), onsubmit },
     el('h3', {}, 'นำเข้ารายชื่อทั้งห้อง'),
     el('p', { className: 'muted' }, `เลือกไฟล์ CSV หรือคัดลอกจากตารางมาวาง เรียงคอลัมน์ตามนี้: ${IMPORT_COLUMNS.join(', ')}`),
     el('div', {}, el('button', { className: 'btn btn-blue', type: 'button', onclick: () => saveCsv({ header: IMPORT_COLUMNS, rows: [] }, 'ไฟล์รายชื่อนักเรียน') }, 'ดาวน์โหลดไฟล์ตัวอย่าง')),
@@ -273,6 +285,9 @@ function accountBox() {
 function randomPassword() {
   return Array.from(crypto.getRandomValues(new Uint32Array(8)), (n) => n % 10).join('');
 }
+
+// ไฟล์ Excel และรูปภาพมีรหัสควบคุมที่ไฟล์ข้อความไม่มี ดูจากเนื้อไฟล์เพราะนามสกุลเปลี่ยนเองได้
+const isTextFile = (buffer) => !new Uint8Array(buffer).some((byte) => byte < 9 || (byte > 13 && byte < 32));
 
 // ไฟล์ CSV จาก Excel ภาษาไทยอาจไม่ใช่ UTF-8
 function decodeThai(buffer) {

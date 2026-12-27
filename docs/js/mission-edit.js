@@ -83,7 +83,7 @@ function questionEditor(questions, update, withShort = false) {
       question.setAttribute('aria-label', `คำถามข้อ ${n + 1}`);
       const warning = el('small', { className: 'wrong', hidden: q.answer >= 0 }, 'ยังไม่ได้เลือกข้อที่ถูก');
       return el('div', { className: 'question stack' },
-        el('div', { className: 'line' }, el('b', {}, `${n + 1}.`), question, small('ลบข้อ', () => update(() => questions.splice(n, 1)))),
+        el('div', { className: 'line' }, el('b', {}, `${n + 1}.`), question, small('ลบข้อ', () => { if (!q.question.trim() || confirm(`ลบข้อ ${n + 1} "${q.question.trim().slice(0, 60)}" ไหม`)) update(() => questions.splice(n, 1)); })),
         ...(q.type === 'short' ? [acceptedEditor(q)] : [...q.options.map((text, i) => {
           const radio = el('input', { type: 'radio', name: group, checked: q.answer === i, onchange: () => { q.answer = i; warning.hidden = true; } });
           radio.setAttribute('aria-label', `ตัวเลือก ${i + 1} เป็นข้อที่ถูก`);

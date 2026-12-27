@@ -29,6 +29,7 @@ function videoPlayer(video, onDone) {
   const recorder = createRecorder(video);
   const { state } = recorder;
   const watch = createWatch(state, recorder.addEvent);
+  const loop = createLoopCheck(video.durationSec);
   let player = null;
   let playing = false;
 
@@ -61,15 +62,20 @@ function videoPlayer(video, onDone) {
       : 'รอบแรกต้องดูจนจบ เลื่อนไปข้างหน้าไม่ได้ แต่ถอยหลังได้';
   }
 
-  function pullBack(sec) {
+  function seekTo(sec) {
+    loop.seek(sec, performance.now());
     player.seekTo(sec, true);
+  }
+
+  function pullBack(sec) {
+    seekTo(sec);
     warning.textContent = 'ยังข้ามไปข้างหน้าไม่ได้ ดูต่อจากตรงนี้นะ';
     setTimeout(() => { warning.textContent = ''; }, 4000);
   }
 
   function moveTo(sec) {
     const allowed = watch.seek(sec, performance.now());
-    if (allowed === sec) player.seekTo(sec, true);
+    if (allowed === sec) seekTo(sec);
     else pullBack(allowed);
     slider.blur();
     show();
@@ -78,7 +84,7 @@ function videoPlayer(video, onDone) {
   function tick() {
     if (!playing) return;
     const now = player.getCurrentTime();
-    if (now < 2 && state.lastSec >= video.durationSec - END_SLACK_SEC) return finish(); // คลิปสั้น (Shorts) วนกลับไปต้นเองโดยไม่แจ้งว่าจบ
+    if (loop.tick(now, performance.now())) return finish();
     const back = watch.tick(now, performance.now());
     if (back !== null) pullBack(back);
     recorder.keep();
@@ -105,6 +111,7 @@ function videoPlayer(video, onDone) {
     playing = false;
     const back = watch.end(video.durationSec, performance.now());
     if (back === null) {
+      loop.seek(0, performance.now());
       player.cueVideoById(video.youtubeId); // กลับไปต้นคลิป ไม่ให้ยูทูบแสดงคลิปอื่น
       recorder.keep();
       if (!video.progress.done) saved.textContent = 'ดูจบแล้ว กำลังบันทึก รอสักครู่';

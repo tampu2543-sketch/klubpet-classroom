@@ -192,7 +192,7 @@ async function resume() {
     if (!sessionStorage.getItem(TOKEN_KEY)) return; // หมดเวลาแล้ว callApi พาไปหน้าเข้าสู่ระบบให้
     say(note, 'bad', err.message);
     note.append(el('br'), el('button', { className: 'btn btn-pink', type: 'button', onclick: resume }, 'ลองใหม่'),
-      el('br'), el('button', { className: 'btn quiet', type: 'button', onclick: logout }, 'ให้คนอื่นใช้เครื่องนี้'));
+      el('br'), el('button', { className: 'btn quiet', type: 'button', onclick: logout }, 'ออกจากระบบ'));
   }
 }
 

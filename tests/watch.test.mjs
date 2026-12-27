@@ -106,3 +106,20 @@ test('ดูจบแล้วรอบถัดไปกรอได้อิ�
   assert.equal(state.views, 3);
   assert.equal(state.skipAttempts, 0);
 });
+
+test('คลิปที่ยูทูบวนเองนับว่าจบ แต่เด็กเลื่อนเองไม่นับ', () => {
+  const context = vm.createContext({});
+  vm.runInContext(readFileSync(new URL('../docs/js/watch.js', import.meta.url), 'utf8'), context);
+  // ตำแหน่งของตัวเล่นทุกครึ่งวินาที คืนลำดับที่พบว่าวน
+  const loopsAt = (positions, seeks = {}) => {
+    const check = context.createLoopCheck(20);
+    return positions.flatMap((sec, i) => {
+      if (i in seeks) check.seek(seeks[i], i * 500);
+      return check.tick(sec, i * 500) ? [i] : [];
+    });
+  };
+  assert.deepEqual(loopsAt([18.5, 19, 19.5, 0.2, 0.7]), [3], 'วนเอง');
+  assert.deepEqual(loopsAt([1, 1.5, 18, 18.5], { 1: 18 }), [], 'เลื่อนไปท้ายคลิปขณะดูต้นคลิป');
+  assert.deepEqual(loopsAt([18, 18.5, 0, 0.5], { 1: 0 }), [], 'เลื่อนกลับต้นคลิป ยูทูบไปถึงช้า');
+  assert.deepEqual(loopsAt([1, 18, 18.5, 19, 19.5, 0.1], { 1: 18 }), [5], 'เลื่อนไปท้ายแล้วดูจนวน');
+});

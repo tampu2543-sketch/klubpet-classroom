@@ -54,7 +54,19 @@ function studentList() {
       el('button', { className: 'btn', type: 'button', onclick: (e) => open(e, passwordForm(s, close)) }, s.hasPassword ? 'รีเซ็ตรหัส' : 'ตั้งรหัส'),
       el('button', { className: 'btn', type: 'button', onclick: (e) => open(e, studentForm(s, close)) }, 'แก้ไข'))]));
   view.classList.add('people');
-  return el('div', { className: 'stack' }, rowFilter(view, students, [['ทุกคน', () => true], ['ยังไม่มีรหัสผ่าน', (s) => !s.hasPassword]]), view);
+  return el('div', { className: 'stack' }, rowFilter(view, students, [['ทุกคน', () => true], ['ยังไม่มีรหัสผ่าน', (s) => !s.hasPassword]]), view, rosterDownload(students));
+}
+
+function rosterDownload(students) {
+  const room = roster.classes.find((c) => c.classId === classId).name;
+  return el('div', { className: 'panel row spread' }, el('small', {}, 'ไฟล์รายชื่อมีชื่อเด็กแต่ไม่มีรหัสผ่าน เก็บไว้กับครูเท่านั้น'),
+    el('button', { className: 'btn btn-blue', type: 'button', onclick: () => saveFile(toXlsx([rosterTable(students, room)], room), `รายชื่อนักเรียน ${room}.xlsx`) }, 'ดาวน์โหลดรายชื่อ (Excel)'));
+}
+
+// ไม่ใส่รหัสวิจัย ไฟล์นี้จะได้ใช้จับคู่ชื่อเด็กกับไฟล์วิจัยไม่ได้
+function rosterTable(students, room) {
+  return { name: 'รายชื่อนักเรียน', header: ['เลขที่', 'รหัสประจำตัว', 'ชื่อผู้ใช้', 'ชื่อ', 'ชื่อเล่น', 'กลุ่มตัวอย่าง', 'ห้อง', 'อีเมล'],
+    rows: students.map((s, i) => [i + 1, s.studentId, s.username, s.name, s.nickname, s.inSample ? 1 : 0, room, s.email]) };
 }
 
 function studentForm(student, close) {

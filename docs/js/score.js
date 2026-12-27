@@ -185,9 +185,15 @@ const gradePage = () => scorePage('grade', (box, { topics, waiting = [], fullSco
   let dirty = false;
   unsaved = () => dirty;
 
+  const waitingNote = (t) => (waiting[topics.indexOf(t)] ? ` (รอตรวจ ${waiting[topics.indexOf(t)]})` : '');
+  const picker = topicPicker('grade', topics.filter((t) => t.kind !== 'worksheet'), topicId, waitingNote);
+
   function showList() {
     const graded = students.filter(isGraded);
-    left.textContent = `รอตรวจ ${students.filter(isWaiting).length} · ตรวจแล้ว ${graded.length}/${students.length} คน`;
+    const count = students.filter(isWaiting).length;
+    waiting[topics.indexOf(topic)] = count;
+    picker.selectedOptions[0].textContent = workName(topic) + waitingNote(topic);
+    left.textContent = `รอตรวจ ${count} · ตรวจแล้ว ${graded.length}/${students.length} คน`;
     const points = graded.length ? mean(graded.map(total)) : 0;
     const percent = (points / fullScore) * 100;
     average.textContent = !graded.length ? 'ยังไม่มีคะแนน'
@@ -276,7 +282,7 @@ const gradePage = () => scorePage('grade', (box, { topics, waiting = [], fullSco
   }
 
   box.replaceChildren(
-    el('section', { className: 'panel row spread' }, topicPicker('grade', topics.filter((t) => t.kind !== 'worksheet'), topicId, (t) => (waiting[topics.indexOf(t)] ? ` (รอตรวจ ${waiting[topics.indexOf(t)]})` : '')), el('div', {}, left, ' ', average)),
+    el('section', { className: 'panel row spread' }, picker, el('div', {}, left, ' ', average)),
     el('div', { className: 'grade' }, list, detail));
   showList();
   showDetail();

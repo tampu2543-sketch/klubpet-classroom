@@ -5,9 +5,20 @@ const LEVEL_NAMES = ['ปรับปรุง', 'พอใช้', 'ดี', '�
 const PASS_PERCENT = 80;
 const PASS_RUBRIC = 13;
 const mean = (numbers) => sum(numbers) / numbers.length;
+const arabicDigits = (text) => text.replace(/[๐-๙]/g, (d) => '๐๑๒๓๔๕๖๗๘๙'.indexOf(d));
 const starsFor = (score, full) => Math.max(5, Math.round((score / full) * 10));
 const classStudents = () => roster.students.filter((s) => s.classIds.includes(classId));
 const workName = (topic) => (isTask(topic) ? topic.title : `ตอน ${topic.sort} ${topic.kind === 'worksheet' ? 'ใบงาน' : 'ชิ้นงานฝึกปฏิบัติ'}: ${topic.title}`);
+
+// แก้หรือเปลี่ยนรายการระหว่างบันทึกไม่ได้ ไม่อย่างนั้นที่เห็นบนจอจะไม่ตรงกับที่บันทึก
+async function whileLocked(box, work) {
+  box.inert = true;
+  try {
+    return await work();
+  } finally {
+    box.inert = false;
+  }
+}
 
 // ช่องเลือกงาน เปลี่ยนแล้วไปที่อยู่ใหม่ ปุ่มย้อนกลับจึงใช้ได้
 function topicPicker(page, topics, topicId, note = () => '') {
@@ -68,7 +79,7 @@ const gridPage = () => scorePage('grid', (box, { topics, fullScore }, students) 
     } }, 'ไม่ส่ง');
     input.setAttribute('aria-label', `คะแนนของ ${s.name}`);
     input.addEventListener('input', () => {
-      const text = input.value.trim();
+      const text = arabicDigits(input.value.trim());
       s.bad = text !== '' && !(/^\d+$/.test(text) && Number(text) <= fullScore);
       input.classList.toggle('bad', s.bad);
       if (s.bad) { pending.delete(s.studentId); show(); return; }
@@ -77,6 +88,13 @@ const gridPage = () => scorePage('grid', (box, { topics, fullScore }, students) 
       queue(s);
     });
     input.addEventListener('keydown', (e) => {
+      const digit = e.code?.match(/^Digit(\d)$/)?.[1];
+      if (digit && e.key !== digit && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) { // แป้นเป็นภาษาไทยอยู่ ปุ่มเลขก็ยังได้เลข
+        e.preventDefault();
+        input.setRangeText(digit, input.selectionStart, input.selectionEnd, 'end');
+        input.dispatchEvent(new Event('input'));
+        return;
+      }
       const move = { Enter: 1, ArrowDown: 1, ArrowUp: -1 }[e.key];
       if (!move) return;
       e.preventDefault();
@@ -262,10 +280,9 @@ const gradePage = () => scorePage('grade', (box, { topics, waiting = [], fullSco
 
     save.onclick = () => busy(save, message, 'กำลังบันทึก...', async () => {
       const row = { studentId: s.studentId, submissionId: shownId, helpLevel: draft.helpLevel, note: memo.value.trim(), ...(rubric.length ? { levels: draft.levels } : { score: draft.score }), ...(pretest ? {} : { bonus: draft.bonus }) };
-      const { stars, versions } = await saveApi('saveScores', { topicId, rubricVersion, rows: [row] });
+      const { stars, versions } = await whileLocked(box, () => saveApi('saveScores', { topicId, rubricVersion, rows: [row] }));
       Object.assign(s, { ...row, stars: stars[s.studentId] ?? '', gradedId: shownId, versions: versions[s.studentId] });
       const newer = isWaiting(s) ? ' นักเรียนส่งฉบับใหม่เข้ามาระหว่างตรวจ คะแนนนี้เป็นของฉบับที่ครูเห็น' : '';
-      if (s !== current) { showList(); return; } // ครูเปลี่ยนไปดูคนอื่นระหว่างบันทึก
       dirty = false;
       const next = nextWaiting();
       go(next || s, savedNote(`บันทึกคะแนนของ ${s.name} แล้ว${newer || (next ? '' : ' ตรวจครบทุกคนที่ส่งแล้ว')}`));

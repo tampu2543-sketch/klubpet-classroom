@@ -64,9 +64,19 @@ function missionEditor(topic, changed) {
     rows, task ? '' : el('div', { className: 'row' }, el('label', {}, 'ชนิดภารกิจ', type), add)) };
 }
 
+// ข้อความที่พิมพ์แล้วแต่ลืมกดปุ่มเพิ่ม ให้หยุดก่อนบันทึก ไม่อย่างนั้นจะหายไปเงียบ ๆ
+function checkLeftover(form) {
+  const left = [...form.querySelectorAll('[data-leftover]')].find((box) => box.value.trim() && !box.closest('[hidden]'));
+  if (!left) return;
+  left.closest('details')?.setAttribute('open', '');
+  left.focus();
+  throw new Error(left.dataset.leftover);
+}
+
 // withShort: แบบทดสอบมีข้อตอบสั้นได้ ภารกิจเลือกตอบไม่มี
 function questionEditor(questions, update, withShort = false) {
   const paste = el('textarea', { rows: 6, placeholder: '1. คำถามข้อแรก\nก. ตัวเลือก\n*ข. ตัวเลือกที่ถูก\n2. คำถามข้อสอง' });
+  paste.dataset.leftover = 'ข้อสอบที่วางไว้ยังไม่ได้แยกเป็นข้อ กด "แยกเป็นข้อ" ก่อน หรือลบข้อความออก แล้วกดบันทึกอีกครั้ง';
   paste.addEventListener('input', (e) => e.stopPropagation());
   const note = el('p', { className: 'message', role: 'status' });
   const split = () => {

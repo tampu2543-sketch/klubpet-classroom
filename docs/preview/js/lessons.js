@@ -191,12 +191,15 @@ function lessonPage(topicId) {
   function videoStep(clip = lesson.videos.find((v) => v.open && !v.progress.done) || lesson.videos[0]) {
     if (!clip) return el('p', { className: 'panel' }, 'ยังไม่มีวิดีโอ');
     const box = el('div', { className: 'stack' });
-    const last = clip === lesson.videos.at(-1);
+    const last = clip === lesson.videos[lesson.videos.length - 1];
     const next = el('button', { className: 'btn btn-pink', type: 'button', disabled: !teacher && !clip.progress.done, onclick: async () => {
       next.disabled = true;
-      await (last ? load('mission') : reloadClip(lesson.videos.indexOf(clip) + 1)).catch((err) => { say(note, 'bad', err.message); next.disabled = false; });
+      await openNext(() => (last ? load('mission') : reloadClip(lesson.videos.indexOf(clip) + 1)));
+      next.disabled = false;
     } }, last ? (isTask(lesson) ? 'ไปส่งงาน' : 'ไปทำภารกิจ') : 'ดูคลิปต่อไป');
     const note = el('p', { className: 'message', role: 'status' }, next.disabled ? 'ดูวิดีโอให้จบก่อน แล้วปุ่มนี้จะกดได้' : '');
+
+    const openNext = (work) => waitFor(work, note, 'กำลังเปิด...').catch((err) => say(note, 'bad', err.message));
 
     async function reloadClip(index) {
       lesson = await callApi('lesson', { topicId });
@@ -209,7 +212,7 @@ function lessonPage(topicId) {
     box.append(
       el('div', { className: 'row' }, ...lesson.videos.map((v, i) => el('button', {
         type: 'button', className: `pill ${v === clip ? 'p-now' : v.progress.done ? 'p-ok' : v.open ? 'p-todo' : 'p-lock'}`, disabled: !v.open || v === clip,
-        onclick: () => reloadClip(i).catch((err) => say(note, 'bad', err.message)),
+        onclick: () => openNext(() => reloadClip(i)),
       }, `วิดีโอ ${i + 1} · ${clock(v.durationSec)} · ${v === clip ? 'กำลังดู' : v.progress.done ? 'ดูจบแล้ว' : v.open ? 'ยังไม่จบ' : 'ล็อกอยู่'}`))),
       videoPlayer(clip, () => {
         next.disabled = false;
@@ -221,7 +224,9 @@ function lessonPage(topicId) {
     return box;
   }
 
-  const missionStep = () => el('div', { className: 'stack' }, lesson.scratch ? scratchBox() : '', missionStage(lesson, (latest) => { lesson = latest; }));
+  // สร้างครั้งเดียว สลับไปดูโจทย์หรือวิดีโอแล้วกลับมา ไฟล์ที่เลือกและงานที่กำลังส่งจะยังอยู่
+  let missionView;
+  const missionStep = () => (missionView = missionView || el('div', { className: 'stack' }, lesson.scratch ? scratchBox() : '', missionStage(lesson, (latest) => { lesson = latest; })));
 
   page = loadPage((box) => { page = box; return load(); });
   return page;

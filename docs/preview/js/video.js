@@ -242,7 +242,7 @@ function createRecorder(video) {
   }
 
   function nextRequest() {
-    batch ??= { id: crypto.randomUUID(), events: queue.splice(0, 200) };
+    batch = batch || { id: crypto.randomUUID(), events: queue.splice(0, 200) };
     dirty = queue.length > 0;
     store();
     const events = batch.events.map(({ at, ...event }) => ({ ...event, agoMs: Date.now() - at }));

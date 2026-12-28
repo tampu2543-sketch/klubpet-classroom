@@ -26,7 +26,7 @@ const SLOW_MS = 5000;
 // รอนานแล้วบอกให้รู้ว่ายังทำอยู่ จะได้ไม่กดซ้ำหรือปิดหน้า
 async function waitFor(work, message, text) {
   say(message, 'wait', text);
-  const slow = setTimeout(() => say(message, 'wait', text + (navigator.onLine ? '\nยังทำอยู่ รออีกนิด ไม่ต้องกดซ้ำ' : '\nเน็ตหลุดอยู่ กำลังลองใหม่ให้ ไม่ต้องกดซ้ำ')), SLOW_MS);
+  const slow = setTimeout(() => say(message, 'wait', text + '\nยังทำอยู่ ถ้าเน็ตหลุดจะลองใหม่ให้เอง ไม่ต้องกดซ้ำ'), SLOW_MS);
   try {
     return await work();
   } finally {
@@ -44,6 +44,7 @@ const savedNote = (text) => el('span', { className: 'saved' }, '✓ ' + text);
 
 // ปิดปุ่มระหว่างรอ และแสดงผลหรือข้อผิดพลาดในช่องข้อความ
 async function busy(button, message, text, work) {
+  const focused = document.activeElement === button;
   button.disabled = true;
   try {
     say(message, 'ok', (await waitFor(work, message, text)) || '');
@@ -51,6 +52,7 @@ async function busy(button, message, text, work) {
     say(message, 'bad', err.message);
   }
   button.disabled = false;
+  if (focused && document.activeElement === document.body) button.focus({ preventScroll: true }); // ใช้คีย์บอร์ดต่อจากปุ่มเดิมได้
 }
 
 const filters = new Map(); // คำค้นและปุ่มกรองของแต่ละหน้า วาดใหม่หรือกลับมาหน้าเดิมแล้วยังอยู่

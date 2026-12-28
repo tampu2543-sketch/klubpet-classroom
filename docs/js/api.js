@@ -8,7 +8,7 @@ const TOKEN_KEY = 'token_' + ENV;
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // แท็บเล็ตรุ่นเก่าไม่มีคำสั่งนี้ ถ้าไม่เติมให้จะล็อกอินและส่งงานไม่ได้
-crypto.randomUUID ??= () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, '0')).join('');
+if (!crypto.randomUUID) crypto.randomUUID = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, '0')).join('');
 
 async function callApi(action, data = {}, token = sessionStorage.getItem(TOKEN_KEY)) {
   const body = JSON.stringify({ ...data, action, token });

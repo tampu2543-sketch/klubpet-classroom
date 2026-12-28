@@ -48,15 +48,20 @@ function watch(req, user) {
 
   // จำเลขแถวไว้ ไม่ต้องอ่านทั้งตารางทุกครั้งที่ส่งยอด แต่ต้องเช็กก่อนว่าแถวนั้นเป็นของคนนี้จริง
   const cache = CacheService.getScriptCache();
-  const rowKey = 'watchrow_' + user.studentId + '_' + video.video_id;
+  const rowKey = 'watchrow_' + PropertiesService.getScriptProperties().getProperty('SHEET_ID') + '_' + user.studentId + '_' + video.video_id;
   const findRow = () => readTable('VideoProgress').findIndex(isMine) + 2; // น้อยกว่า 2 คือยังไม่มีแถว
   let at = Number(cache.get(rowKey));
-  if (at < 2 || !isMine(readRow('VideoProgress', at))) at = findRow();
+  if (at < 2) at = findRow();
   if (at < 2) requireClip(video, user);
   // แถวไม่เคยถูกลบหรือสลับ ในล็อกจึงอ่านใหม่เฉพาะแถวนี้ เพราะอีกคำขอของคนเดียวกันอาจเพิ่งเขียน
   const row = locked(() => {
-    if (at < 2) at = findRow();
-    const merged = mergeWatch(at < 2 ? undefined : readRow('VideoProgress', at), req.state || {}, video, user.studentId, now, events[0]);
+    let old = at < 2 ? undefined : readRow('VideoProgress', at);
+    if (!old || !isMine(old)) {
+      at = findRow();
+      old = at < 2 ? undefined : readRow('VideoProgress', at);
+      if (!old) requireClip(video, user);
+    }
+    const merged = mergeWatch(old, req.state || {}, video, user.studentId, now, events[0]);
     if (at < 2) at = appendRows('VideoProgress', [merged]);
     else writeRows('VideoProgress', at, [merged]);
     if (events.length && !hasId('VideoEvents', events[0].event_id)) appendRows('VideoEvents', events);

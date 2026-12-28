@@ -17,7 +17,7 @@ function rubricPage(note = '') {
     const onsubmit = (event) => {
       event.preventDefault();
       busy(save, message, 'กำลังบันทึก...', async () => {
-        const reply = await saveApi('saveRubric', { version, dimensions: fields.map((f) => f.read()) });
+        const reply = await whileLocked(page, () => saveApi('saveRubric', { version, dimensions: fields.map((f) => f.read()) }));
         reload(reply.version === version ? 'ข้อความเหมือนเดิม จึงไม่สร้างฉบับใหม่' : savedNote(`บันทึกเป็นฉบับที่ ${reply.version} แล้ว`));
       });
     };

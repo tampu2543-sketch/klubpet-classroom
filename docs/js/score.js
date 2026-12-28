@@ -89,7 +89,7 @@ const gridPage = () => scorePage('grid', (box, { topics, fullScore }, students) 
     });
     input.addEventListener('keydown', (e) => {
       const digit = e.code?.match(/^Digit(\d)$/)?.[1];
-      if (digit && e.key !== digit && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) { // แป้นเป็นภาษาไทยอยู่ ปุ่มเลขก็ยังได้เลข
+      if (digit && e.key !== digit && !/[๐-๙]/.test(e.key) && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) { // แป้นเป็นภาษาไทยอยู่ ปุ่มเลขก็ยังได้เลข
         e.preventDefault();
         input.setRangeText(digit, input.selectionStart, input.selectionEnd, 'end');
         input.dispatchEvent(new Event('input'));

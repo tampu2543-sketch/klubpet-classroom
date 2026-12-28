@@ -191,7 +191,7 @@ function lessonPage(topicId) {
   function videoStep(clip = lesson.videos.find((v) => v.open && !v.progress.done) || lesson.videos[0]) {
     if (!clip) return el('p', { className: 'panel' }, 'ยังไม่มีวิดีโอ');
     const box = el('div', { className: 'stack' });
-    const last = clip === lesson.videos.at(-1);
+    const last = clip === lesson.videos[lesson.videos.length - 1];
     const next = el('button', { className: 'btn btn-pink', type: 'button', disabled: !teacher && !clip.progress.done, onclick: async () => {
       next.disabled = true;
       await openNext(() => (last ? load('mission') : reloadClip(lesson.videos.indexOf(clip) + 1)));
@@ -226,7 +226,7 @@ function lessonPage(topicId) {
 
   // สร้างครั้งเดียว สลับไปดูโจทย์หรือวิดีโอแล้วกลับมา ไฟล์ที่เลือกและงานที่กำลังส่งจะยังอยู่
   let missionView;
-  const missionStep = () => (missionView ??= el('div', { className: 'stack' }, lesson.scratch ? scratchBox() : '', missionStage(lesson, (latest) => { lesson = latest; })));
+  const missionStep = () => (missionView = missionView || el('div', { className: 'stack' }, lesson.scratch ? scratchBox() : '', missionStage(lesson, (latest) => { lesson = latest; })));
 
   page = loadPage((box) => { page = box; return load(); });
   return page;

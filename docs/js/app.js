@@ -128,6 +128,7 @@ async function logout() {
   closePage();
   if (googleReady) google.accounts.id.disableAutoSelect();
   history.replaceState(null, '', location.pathname + location.search); // คนต่อไปที่ใช้เครื่องนี้จะได้เริ่มที่หน้าแรก
+  $('password-form').email.value = '';
   showLogin();
   await scoreSaves; // คะแนนที่กำลังบันทึกยังต้องใช้เซสชันนี้
   callApi('logout', {}, token).catch(() => {});
@@ -144,7 +145,7 @@ function render() {
   const menuId = !inLesson ? page : user.role === 'teacher' ? 'manage' : 'lessons';
   const current = menu.find(([id]) => id === menuId) || menu[0];
   $('menu').replaceChildren(...menu.map(([id, label], i) => {
-    const link = el('a', { href: '#' + id, onclick: () => { if (user.role === 'teacher' && location.hash === '#' + id) changePage(); } }, user.role === 'student' ? icon(id) : el('span', {}, String(i + 1)), label);
+    const link = el('a', { href: '#' + id, onclick: () => { if (location.hash === '#' + id) changePage(); } }, user.role === 'student' ? icon(id) : el('span', {}, String(i + 1)), label);
     if (id === current[0]) link.setAttribute('aria-current', 'page');
     return link;
   }));

@@ -24,7 +24,11 @@ function attemptCounts() {
     const id = a.student_id + ' ' + a.test_id;
     counts[id] = (counts[id] || 0) + 1;
   }
-  cache.put(key, JSON.stringify(counts), 60);
+  try {
+    cache.put(key, JSON.stringify(counts), 60);
+  } catch (err) {
+    console.log('จำนวนครั้งที่ทำใหญ่เกินแคช 100 KB จึงอ่านจากชีตทุกครั้ง');
+  }
   return counts;
 }
 
@@ -81,6 +85,7 @@ function submitTest(req, user) {
       },
     });
   }
+  else clearAttemptCounts();
   cache.remove(key);
   return {};
 }

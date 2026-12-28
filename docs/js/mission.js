@@ -63,7 +63,7 @@ function missionStage(lesson, onLatest) {
   const stage = el('div', { className: 'stack' },
     lesson.kind === 'worksheet' ? el('section', { className: 'panel' }, el('h3', {}, 'ทำใบงานกระดาษที่คุณครูแจก'), el('p', {}, 'ทำเสร็จแล้วส่งกระดาษให้คุณครู')) : '',
     ...lesson.missions.map((mission, i) => card(mission, i)), footer);
-  unsaved = () => stage.querySelector('[data-unsent]')?.dataset.unsent || false; // ถามก่อนออก ถ้าไฟล์ยังไม่ถึงคุณครู
+  if (user.role === 'student') unsaved = () => stage.querySelector('[data-unsent]')?.dataset.unsent || false; // ถามก่อนออก ถ้าไฟล์ยังไม่ถึงคุณครู
   return stage;
 }
 

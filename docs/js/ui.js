@@ -21,12 +21,12 @@ function table(headers, rows) {
     el('tbody', {}, ...rows.map((cells) => el('tr', {}, ...cells.map((c) => el('td', {}, c)))))));
 }
 
-const SLOW_MS = 8000;
+const SLOW_MS = 5000;
 
 // รอนานแล้วบอกให้รู้ว่ายังทำอยู่ จะได้ไม่กดซ้ำหรือปิดหน้า
 async function waitFor(work, message, text) {
   say(message, 'wait', text);
-  const slow = setTimeout(() => say(message, 'wait', text + '\nยังทำอยู่ รออีกนิด ไม่ต้องกดซ้ำ'), SLOW_MS);
+  const slow = setTimeout(() => say(message, 'wait', text + (navigator.onLine ? '\nยังทำอยู่ รออีกนิด ไม่ต้องกดซ้ำ' : '\nเน็ตหลุดอยู่ กำลังลองใหม่ให้ ไม่ต้องกดซ้ำ')), SLOW_MS);
   try {
     return await work();
   } finally {

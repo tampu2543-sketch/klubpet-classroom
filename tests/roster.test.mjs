@@ -130,3 +130,9 @@ test('เลขแถววิดีโอที่จำไว้ไม่ต�
   assert.equal(room.watch(two, { state: room.state(9) }).ok, true);
   assert.deepEqual(room.table('VideoProgress').map((p) => [String(p.student_id), p.max_sec]), [['1001', 5], ['1002', 9]]);
 });
+
+test('รหัสประจำตัวผิดรูปแบบ บอกสาเหตุที่รหัส ไม่ใช่ที่อีเมล', () => {
+  const room = withKids();
+  const reply = room.asTeacher('importStudents', { rows: [kid(5, { studentId: '๑๒๓', email: '' })] });
+  assert.match(reply.error, /คนที่ 1: รหัสประจำตัวต้องเป็นตัวเลขหรืออักษรอังกฤษ ตอนนี้เป็น "๑๒๓"/);
+});

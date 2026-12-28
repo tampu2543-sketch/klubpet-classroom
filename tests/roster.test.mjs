@@ -105,3 +105,28 @@ test('ส่งงานแล้วได้หน้าเรียนล่�
   assert.equal(reply.data.missions[0].sent.length, 2);
   assert.deepEqual(reply.data, room.call({ action: 'lesson', topicId: 'T0', token: room.kids[0] }).data);
 });
+
+test('ต้นคาบอ่านชีตไม่เกินที่จำเป็น: ล็อกอินและเปิดสรุปอย่างละครั้ง ส่งยอดวิดีโอซ้ำไม่ต้องอ่าน', () => {
+  const room = withVideo();
+  const [token] = room.kids;
+  const reads = (work) => {
+    room.hooks.reads = 0;
+    assert.equal(work().ok, true);
+    return room.hooks.reads;
+  };
+  assert.equal(reads(() => room.password('kid1@klubpet.ac.th', 'secret-1')), 1);
+  assert.equal(reads(() => room.step(token, 'viewSummary', 'T1')), 1);
+  room.watch(token, { state: room.state(5) });
+  assert.equal(reads(() => room.watch(token, { state: room.state(7) })), 0);
+  assert.deepEqual(room.table('VideoProgress').map((p) => p.max_sec), [7]);
+});
+
+test('เลขแถววิดีโอที่จำไว้ไม่ตรง ไม่เขียนทับของเพื่อน', () => {
+  const room = withVideo();
+  const [one, two] = room.kids;
+  room.watch(one, { state: room.state(5) });
+  room.watch(two, { state: room.state(6) });
+  room.cache.set('watchrow_1002_' + room.videoId, '2');
+  assert.equal(room.watch(two, { state: room.state(9) }).ok, true);
+  assert.deepEqual(room.table('VideoProgress').map((p) => [String(p.student_id), p.max_sec]), [['1001', 5], ['1002', 9]]);
+});

@@ -89,8 +89,11 @@ function writeTable(name, rows) {
   writeRows(name, 2, rows);
 }
 
+// คืนเลขแถวแรกที่เขียน
 function appendRows(name, rows) {
-  writeRows(name, openDb().getSheetByName(name).getLastRow() + 1, rows);
+  const firstRow = openDb().getSheetByName(name).getLastRow() + 1;
+  writeRows(name, firstRow, rows);
+  return firstRow;
 }
 
 function hasId(name, id) {

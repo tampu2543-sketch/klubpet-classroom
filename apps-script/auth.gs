@@ -34,8 +34,9 @@ function loginPassword(req) {
 // นับการเข้าใช้หนึ่งครั้งต่อหนึ่งล็อกอิน เน็ตสะดุดแล้วส่งซ้ำไม่นับเพิ่ม
 function startStudentSession(student, email, req) {
   const studentId = String(student.student_id);
+  const session = startSession({ role: 'student', email, studentId }); // ทำก่อนล็อก จึงใช้ข้อมูลที่อ่านแล้ว ไม่ต้องอ่านชีตรอบสอง
   logAccess(studentId, req);
-  return startSession({ role: 'student', email, studentId });
+  return session;
 }
 
 function teacherEmail() {

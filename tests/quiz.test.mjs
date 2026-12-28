@@ -134,3 +134,17 @@ test('ทั้งห้องส่งแบบทดสอบและชิ�
   assert.ok(load(room.attempts()).every((a) => a.correct === 2 && a.attempt_no === 1));
   assert.equal(load(room.table('Answers')).length, 34);
 });
+
+test('จำจำนวนครั้งของทั้งห้องไว้ แต่ส่งแล้วเห็นทันที และคนที่อ่านค้างก่อนส่งทับด้วยของเก่าไม่ได้', () => {
+  const room = withTest();
+  const [kid, other] = room.kids;
+  const count = (token) => room.call(token, 'tests').data[0].attempts;
+  assert.equal(count(kid), 0);
+  room.hooks.reads = 0;
+  assert.equal(count(other), 0);
+  assert.equal(room.hooks.reads, 0);
+  room.run("var oldKey = 'attempts_' + CacheService.getScriptCache().get('attempts_version')");
+  assert.equal(room.take(kid, [1, 'x']).ok, true);
+  room.run("CacheService.getScriptCache().put(oldKey, '{}', 60)");
+  assert.deepEqual([count(kid), count(other)], [1, 0]);
+});

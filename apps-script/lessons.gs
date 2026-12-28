@@ -109,7 +109,7 @@ function lesson(topicId, user) {
     done,
     missions: learned || !student ? missionList(topic, submissions) : [],
     videos: clips,
-    scratch: learned || !student ? scratchOf(topicId) : '',
+    scratch: (learned || !student) && scratchOf(topicId),
     nextId: done && next && next.topic.published === true ? next.topic.topic_id : '',
   };
 }

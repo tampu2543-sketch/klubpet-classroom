@@ -221,7 +221,7 @@ function lessonPage(topicId) {
     return box;
   }
 
-  const missionStep = () => el('div', { className: 'stack' }, scratchBox(lesson.scratch), missionStage(lesson, (latest) => { lesson = latest; }));
+  const missionStep = () => el('div', { className: 'stack' }, lesson.scratch ? scratchBox() : '', missionStage(lesson, (latest) => { lesson = latest; }));
 
   page = loadPage((box) => { page = box; return load(); });
   return page;
@@ -254,4 +254,12 @@ async function loadImage(topicId, imageId) {
   const blob = await (await fetch(data)).blob();
   await cache.put(key, new Response(blob));
   return blob;
+}
+
+// เปิดแท็บใหม่ เด็กจึงสลับกลับมาดูวิดีโอซ้ำและส่งงานที่หน้าเดิมได้
+function scratchBox() {
+  const steps = ['Scratch จะเปิดเป็นแท็บใหม่ กดลงชื่อเข้าใช้ (Sign in) มุมขวาบน ด้วยชื่อและรหัส Scratch ที่คุณครูให้', 'ทำเสร็จแล้วกดเมนูไฟล์ (File) เลือกบันทึกลงคอมพิวเตอร์ (Save to your computer)', 'กลับมาที่แท็บนี้ แล้วส่งงาน'];
+  return el('section', { className: 'panel stack' }, el('h3', {}, 'ทำงานใน Scratch'),
+    el('div', {}, el('a', { className: 'btn btn-blue', href: 'https://scratch.mit.edu/projects/editor/', target: '_blank', rel: 'noopener' }, 'เปิด Scratch')),
+    el('div', { className: 'rule' }, el('ol', {}, ...steps.map((step) => el('li', {}, step))), el('p', {}, el('b', {}, 'บันทึกงานก่อนปิดแท็บ Scratch ทุกครั้ง'))));
 }

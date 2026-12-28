@@ -6,24 +6,17 @@ const TASK_KINDS = ['pretest_work', 'project']; // ชิ้นงานก่�
 // ช่อง image_id เก็บรหัสภาพหลายภาพตามลำดับ คั่นด้วยช่องว่าง
 const imageIds = (topic) => topic.image_id.split(' ').filter(Boolean);
 
-// รหัสโปรเจกต์ Scratch ของเรื่อง เก็บในแท็บ Settings จะได้ไม่ต้องเพิ่มคอลัมน์ในชีตที่ใช้อยู่
+// เรื่องนี้มีปุ่มเปิด Scratch ไหม เก็บในแท็บ Settings จะได้ไม่ต้องเพิ่มคอลัมน์ในชีตที่ใช้อยู่
 function scratchOf(topicId) {
-  const row = readCached('Settings').find((s) => s.key === 'scratch_' + topicId);
-  return row ? String(row.value) : '';
+  return !!readCached('Settings').find((s) => s.key === 'scratch_' + topicId)?.value;
 }
 
-function checkScratch(id) {
-  if (id === '' || id === 'editor') return;
-  if (!/^\d{1,15}$/.test(id)) throw userError('ลิงก์ Scratch ไม่ถูกต้อง');
-  const res = UrlFetchApp.fetch('https://api.scratch.mit.edu/projects/' + id, { muteHttpExceptions: true });
-  if (res.getResponseCode() === 404) throw userError('เปิดโปรเจกต์ Scratch นี้ไม่ได้ ตรวจลิงก์ และกด Share ในหน้าโปรเจกต์ก่อน');
-}
-
-function saveScratch(topicId, id) {
+function saveScratch(topicId, on) {
   const key = 'scratch_' + topicId;
+  const row = [{ key, value: on || '' }];
   const index = readTable('Settings').findIndex((s) => s.key === key);
-  if (index < 0) appendRows('Settings', [{ key, value: id }]);
-  else writeRows('Settings', index + 2, [{ key, value: id }]);
+  if (index < 0) appendRows('Settings', row);
+  else writeRows('Settings', index + 2, row);
 }
 
 function topicList() {
@@ -67,8 +60,7 @@ function saveTopic(req) {
   if (images.some((i) => !oldImages.includes(i) && !String(i).startsWith('data:'))) throw userError('ภาพเปลี่ยนไปแล้ว เปิดหน้านี้ใหม่');
   if (![320, 480, 640].includes(req.imageSize)) throw userError('ขนาดภาพไม่ถูกต้อง');
   const oldScratch = scratchOf(req.topicId);
-  const scratch = req.scratch === undefined ? oldScratch : String(req.scratch); // หน้าเว็บรุ่นเดิมไม่ส่งมา
-  if (scratch !== oldScratch) checkScratch(scratch);
+  const scratch = req.scratch === undefined ? oldScratch : req.scratch === true; // หน้าเว็บรุ่นเดิมไม่ส่งมา
   if (!isTask && !(Number.isInteger(req.fullScore) && req.fullScore >= 1 && req.fullScore <= 100)) throw userError('คะแนนเต็มต้องเป็นเลข 1 ถึง 100');
 
   const next = {

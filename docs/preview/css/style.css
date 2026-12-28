@@ -60,6 +60,8 @@ tr:last-child td { border-bottom: 0; }
 .video { display: grid; gap: 10px; background: var(--paper); }
 .screen { aspect-ratio: 16 / 9; background: #1B2E45; border: 3px solid var(--wood-dark); border-radius: 12px; overflow: hidden; }
 .screen iframe { display: block; width: 100%; height: 100%; border: 0; }
+.scratch-screen { width: 100%; max-width: 485px; aspect-ratio: 485 / 402; }
+.scratch-screen iframe { display: block; width: 100%; height: 100%; border: 0; }
 .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .controls input[type=range] { flex: 1 1 100%; padding: 0; height: 32px; border: 0; accent-color: var(--blue); }
 .controls .time { margin-left: auto; font-variant-numeric: tabular-nums; }

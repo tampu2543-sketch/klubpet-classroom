@@ -57,7 +57,7 @@ const E1_PASS = 64;
 // คะแนนและงานทุกฉบับ แก้คะแนนที่หน้ากรอกคะแนนหรือตรวจชิ้นงาน ซึ่งใช้ข้อมูลชุดเดียวกัน
 function studentWork(student, lessons) {
   const page = loadPage(async (box) => {
-    const { scores, submissions } = await callApi('studentWork', { studentId: student.studentId });
+    const { scores, submissions } = await callAfterSaves('studentWork', { studentId: student.studentId });
     const show = (s) => (!s ? '-' : s.notSubmitted ? 'ไม่ส่ง' : s.score === '' ? '-' : `${s.score}/${s.full}`);
     const e1 = lessons.filter((l) => !isTask(l)).map((l) => scores[l.topicId]?.score).filter((score) => score > 0 || score === 0);
     const points = sum(e1);

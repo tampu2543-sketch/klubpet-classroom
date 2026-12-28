@@ -55,7 +55,7 @@ async function showLatest(action, data, draw) {
   const old = lastReplies.get(key);
   const owner = user;
   if (old) draw(JSON.parse(old));
-  const reply = await callApi(action, data);
+  const reply = await callAfterSaves(action, data);
   if (user !== owner) return; // ออกจากระบบไประหว่างรอ
   lastReplies.set(key, JSON.stringify(reply));
   if (lastReplies.get(key) !== old) draw(reply);

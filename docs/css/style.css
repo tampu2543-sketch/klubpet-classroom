@@ -328,6 +328,7 @@ form[tabindex]:focus, .panel[tabindex]:focus { outline: none; } /* โฟกั�
 .saved { display: inline-block; color: #1E6B37; animation: saved .25s ease-out; }
 @keyframes saved { from { transform: translateY(6px); } }
 .score-status { position: sticky; top: 0; z-index: 1; align-items: center; margin: 0 -16px; padding: 8px 16px; background: var(--paper); border-bottom: 2px solid var(--line); }
+.grade-status { margin: 0; border: 2px solid var(--line); border-radius: 12px; }
 .save-bar { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 -16px -16px; padding: 10px 16px 14px; background: var(--paper); border-top: 2px solid var(--line); border-radius: 0 0 12px 12px; }
 .save-bar .message { flex: 1 1 200px; }
 form:has(.screen:not([hidden])) .save-bar { position: static; } /* ระหว่างอ่านความยาวคลิป ห้ามทับตัวเล่นยูทูบ */

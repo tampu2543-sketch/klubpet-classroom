@@ -32,7 +32,13 @@ function topicPicker(page, topics, topicId, note = () => '') {
 }
 
 const lastTopic = { grid: 'T1', grade: 'T2' }; // กลับมาหน้าเดิมแล้วอยู่ที่งานเดิม
-let scoreSaves = Promise.resolve(); // คะแนนที่หน้ากรอกกำลังบันทึก รอให้เสร็จก่อนอ่านใหม่ ไม่อย่างนั้นจะเห็นค่าเก่า
+let scoreSaves = Promise.resolve(); // คะแนนที่กำลังบันทึก รอให้เสร็จก่อนอ่านใหม่ ไม่อย่างนั้นจะเห็นค่าเก่า
+
+// อ่านคะแนนหลังบันทึกที่ค้างอยู่เสร็จแล้ว ไฟล์ส่งออกและภาพรวมจะได้ไม่ขาดคนล่าสุด
+async function callAfterSaves(action, data) {
+  await scoreSaves;
+  return callApi(action, data);
+}
 
 const noStudents = () => el('div', { className: 'panel stack' }, el('p', {}, 'ยังไม่มีนักเรียนในห้องนี้'), el('div', {}, linkButton('#students', 'ไปเพิ่มนักเรียน')));
 
@@ -41,8 +47,7 @@ function scorePage(name, draw) {
   if (page === name && topicId) lastTopic[name] = topicId;
   if (!classStudents().length) return noStudents();
   return loadPage(async (box) => {
-    await scoreSaves;
-    const data = await callApi('scores', { classId, topicId: lastTopic[name] });
+    const data = await callAfterSaves('scores', { classId, topicId: lastTopic[name] });
     if (!box.isConnected) return;
     const rows = new Map(data.students.map((s) => [s.studentId, s]));
     const students = classStudents().map((s) => ({ ...rows.get(s.studentId), name: s.name, nickname: s.nickname }));
@@ -158,7 +163,7 @@ const gridPage = () => scorePage('grid', (box, { topics, fullScore }, students) 
   const retry = el('button', { className: 'btn', type: 'button', onclick: flush }, 'ลองบันทึกอีกครั้ง');
   unsaved = () => {
     const bad = students.filter((s) => s.bad).length;
-    return bad ? `คะแนนในช่องสีแดง ${bad} คนยังไม่ได้บันทึก เพราะต้องเป็นเลข 0 ถึง ${fullScore}` : saving || pending.size ? 'auto' : false;
+    return bad ? `คะแนนในช่องสีแดง ${bad} คนยังไม่ได้บันทึก เพราะต้องเป็นเลข 0 ถึง ${fullScore}` : failed ? `คะแนน ${pending.size} คนยังไม่ได้บันทึก (${failed})` : saving || pending.size ? 'auto' : false;
   };
   window.addEventListener('online', flush); // เน็ตกลับมาแล้วส่งที่ค้างให้เอง
   leavePage = () => {
@@ -192,6 +197,41 @@ function choiceButtons(labels, selected, pick) {
   return box;
 }
 
+// บันทึกทีละคนอยู่เบื้องหลัง คนที่ไม่สำเร็จค้างในคิวพร้อมเหตุผลจนกว่าจะบันทึกได้ ตรวจคนเดิมซ้ำใช้คะแนนล่าสุด
+function saveQueue(send, changed) {
+  const items = new Map();
+  const next = () => [...items.values()].find((item) => !item.error);
+  let running = false;
+
+  async function run() {
+    running = true;
+    const token = sessionStorage.getItem(TOKEN_KEY); // กดออกจากระบบระหว่างบันทึก คนที่เหลือยังต้องส่งได้
+    for (let item = next(); item; item = next()) {
+      try {
+        await send(item, token);
+        if (items.get(item.row.studentId) === item) items.delete(item.row.studentId);
+      } catch (err) {
+        if (items.get(item.row.studentId) === item) {
+          items.delete(item.row.studentId);
+          items.set(item.row.studentId, item); // ต่อท้าย ลองใหม่แล้วคนนี้จะไม่ขวางคนอื่น
+        }
+        for (const failed of err.retry ? items.values() : [item]) failed.error = err.message; // เน็ตหลุด คนที่เหลือก็ส่งไม่ได้ ไม่ต้องรอลองทีละคน
+      }
+      if (!next()) running = false;
+      changed();
+    }
+  }
+
+  const start = () => { if (!running && next()) scoreSaves = run(); };
+  return {
+    add(item) { items.set(item.row.studentId, item); start(); changed(); },
+    retry() { items.forEach((item) => { item.error = ''; }); start(); changed(); },
+    get: (studentId) => items.get(studentId),
+    failed: () => [...items.values()].filter((item) => item.error),
+    waiting: () => [...items.values()].filter((item) => !item.error),
+  };
+}
+
 const gradePage = () => scorePage('grade', (box, { topics, waiting = [], fullScore, rubric, rubricVersion }, students, wantedId) => {
   const topicId = lastTopic.grade;
   const topic = topics.find((t) => t.topicId === topicId);
@@ -204,13 +244,43 @@ const gradePage = () => scorePage('grade', (box, { topics, waiting = [], fullSco
   const detail = el('div', { className: 'panel stack' });
   let current = students.find((s) => s.studentId === wantedId) || students.find(isWaiting) || students[0];
   let dirty = false;
-  unsaved = () => dirty;
+  let shownAt = 0;
+  let newer = ''; // คนที่ส่งฉบับใหม่เข้ามาระหว่างครูตรวจ
+  const status = el('b', { role: 'status' });
+  const retry = el('button', { className: 'btn', type: 'button', onclick: () => saves.retry() }, 'ลองบันทึกอีกครั้ง');
+
+  const saves = saveQueue(async ({ s, row }, token) => {
+    const { stars, versions } = await saveApi('saveScores', { topicId, rubricVersion, rows: [row] }, token);
+    Object.assign(s, { stars: stars[s.studentId] ?? '', versions: versions[s.studentId] });
+    if (!isWaiting(s)) return;
+    newer = ` · ${s.name} ส่งฉบับใหม่เข้ามาระหว่างตรวจ คะแนนที่บันทึกเป็นของฉบับที่ครูเห็น`;
+    if (s === current && !dirty) showDetail();
+  }, () => {
+    if (box.isConnected) { showStatus(); showList(); }
+    else if (saves.failed().length && !saves.waiting().length) alert(failedText() + '\nเปิดหน้าตรวจชิ้นงานแล้วให้คะแนนใหม่');
+  });
+  const failedText = () => `คะแนนยังไม่ได้บันทึก ${saves.failed().length} คน: ${saves.failed().map(({ s }) => s.name).join(', ')} (${saves.failed()[0].error})`;
+
+  unsaved = () => {
+    if (dirty) return true;
+    return saves.failed().length ? failedText() : saves.waiting().length ? 'auto' : false;
+  };
+  window.addEventListener('online', saves.retry); // เน็ตกลับมาแล้วส่งที่ค้างให้เอง
+  leavePage = () => window.removeEventListener('online', saves.retry);
+
+  function showStatus() {
+    const failed = saves.failed().length > 0;
+    const count = saves.waiting().length;
+    status.className = failed ? 'message' : count ? '' : 'right';
+    status.textContent = failed ? failedText() : count ? `กำลังบันทึก ${count} คน ตรวจคนต่อไปได้เลย` : '✓ บันทึกครบแล้ว' + newer;
+    retry.hidden = !failed;
+  }
 
   const waitingNote = (t) => (waiting[topics.indexOf(t)] ? ` (รอตรวจ ${waiting[topics.indexOf(t)]})` : '');
   const picker = topicPicker('grade', topics.filter((t) => t.kind !== 'worksheet'), topicId, waitingNote);
 
   function showList() {
-    const graded = students.filter(isGraded);
+    const graded = students.filter((s) => isGraded(s) && !saves.get(s.studentId)); // นับเฉพาะที่บันทึกลงชีตแล้ว
     const count = students.filter(isWaiting).length;
     waiting[topics.indexOf(topic)] = count;
     picker.selectedOptions[0].textContent = workName(topic) + waitingNote(topic);
@@ -220,12 +290,22 @@ const gradePage = () => scorePage('grade', (box, { topics, waiting = [], fullSco
     average.textContent = !graded.length ? 'ยังไม่มีคะแนน'
       : project ? `เฉลี่ยร้อยละ ${percent.toFixed(2)} · ${percent >= PASS_PERCENT ? 'ถึง' : 'ยังไม่ถึง'}เกณฑ์ ${PASS_PERCENT} (เฉพาะคนที่ตรวจแล้ว)`
         : `เฉลี่ย ${points.toFixed(1)} / ${fullScore}`;
+    const { scrollTop } = list;
+    const focused = [...list.children].indexOf(document.activeElement);
     list.replaceChildren(...students.map((s, i) => {
-      const state = isGraded(s) ? [`${isWaiting(s) ? 'ฉบับใหม่ · ' : ''}${total(s)}/${fullScore}${pretest || s.stars === '' ? '' : ` · ${s.stars} ดาว`}`, isWaiting(s) ? 'p-now' : 'p-ok']
+      const saving = saves.get(s.studentId);
+      const state = saving ? (saving.error ? ['ยังไม่ได้บันทึก', 'p-lock'] : ['กำลังบันทึก', 'p-now'])
+        : isGraded(s) ? [`${isWaiting(s) ? 'ฉบับใหม่ · ' : ''}${total(s)}/${fullScore}${pretest || s.stars === '' ? '' : ` · ${s.stars} ดาว`}`, isWaiting(s) ? 'p-now' : 'p-ok']
         : isWaiting(s) ? ['รอตรวจ', 'p-now'] : ['ยังไม่ส่ง', 'p-todo'];
       return el('button', { type: 'button', className: 'student' + (s === current ? ' on' : ''), onclick: () => go(s) }, `${i + 1} ${s.nickname || s.name}`, pill(state));
     }));
-    const row = list.children[students.indexOf(current)]; // เลื่อนเฉพาะในรายชื่อ ให้เห็นคนที่กำลังตรวจ
+    list.scrollTop = scrollTop;
+    list.children[focused]?.focus({ preventScroll: true }); // บันทึกเสร็จระหว่างครูใช้คีย์บอร์ดในรายชื่อ
+  }
+
+  // เลื่อนเฉพาะในรายชื่อ ให้เห็นคนที่กำลังตรวจ
+  function scrollToCurrent() {
+    const row = list.children[students.indexOf(current)];
     list.scrollTop = Math.min(row.offsetTop, Math.max(list.scrollTop, row.offsetTop + row.offsetHeight - list.clientHeight));
   }
 
@@ -234,6 +314,7 @@ const gradePage = () => scorePage('grade', (box, { topics, waiting = [], fullSco
     dirty = false;
     current = student;
     showList();
+    scrollToCurrent();
     showDetail(note);
     detail.querySelector('h2').focus(); // จอเล็กเลื่อนมาที่ชื่อคนนี้ และแป้นพิมพ์ทำต่อได้เลย
   }
@@ -245,6 +326,7 @@ const gradePage = () => scorePage('grade', (box, { topics, waiting = [], fullSco
 
   function showDetail(note = '') {
     const s = current;
+    shownAt = performance.now();
     const message = el('p', { className: 'message', role: 'status' });
     const skip = el('button', { className: 'btn', type: 'button', onclick: () => { const next = nextWaiting(); if (next) go(next); else message.textContent = 'ไม่มีคนอื่นที่รอตรวจแล้ว'; } }, 'ข้ามไปก่อน');
     const heading = el('div', {}, el('p', { role: 'status' }, note), el('h2', { tabIndex: -1 }, s.name), el('small', {}, s.versions.length ? `ส่งแล้ว ${s.versions.length} ฉบับ` : 'ยังไม่ส่งงาน'));
@@ -278,15 +360,16 @@ const gradePage = () => scorePage('grade', (box, { topics, waiting = [], fullSco
       : choiceButtons(Array.from({ length: fullScore + 1 }, (_, n) => [n, String(n)]), draft.score, pick((n) => { draft.score = n; }));
     const memo = el('textarea', { rows: 2, maxLength: 500, value: s.note, placeholder: 'เช่น ต้องช่วยแนะนำตอนแก้บล็อกวนซ้ำ', oninput: () => { dirty = true; } });
 
-    save.onclick = () => busy(save, message, 'กำลังบันทึก...', async () => {
+    save.onclick = () => {
+      if (performance.now() - shownAt < 500) return; // กดสองครั้งติดกัน ครั้งหลังต้องไม่บันทึกคนถัดไป
       const row = { studentId: s.studentId, submissionId: shownId, helpLevel: draft.helpLevel, note: memo.value.trim(), ...(rubric.length ? { levels: draft.levels } : { score: draft.score }), ...(pretest ? {} : { bonus: draft.bonus }) };
-      const { stars, versions } = await whileLocked(box, () => saveApi('saveScores', { topicId, rubricVersion, rows: [row] }));
-      Object.assign(s, { ...row, stars: stars[s.studentId] ?? '', gradedId: shownId, versions: versions[s.studentId] });
-      const newer = isWaiting(s) ? ' นักเรียนส่งฉบับใหม่เข้ามาระหว่างตรวจ คะแนนนี้เป็นของฉบับที่ครูเห็น' : '';
+      Object.assign(s, { ...row, gradedId: shownId });
       dirty = false;
+      newer = '';
+      saves.add({ s, row });
       const next = nextWaiting();
-      go(next || s, savedNote(`บันทึกคะแนนของ ${s.name} แล้ว${newer || (next ? '' : ' ตรวจครบทุกคนที่ส่งแล้ว')}`));
-    });
+      go(next || s, next ? '' : 'ให้คะแนนครบทุกคนที่ส่งแล้ว');
+    };
 
     detail.replaceChildren(
       heading,
@@ -303,8 +386,11 @@ const gradePage = () => scorePage('grade', (box, { topics, waiting = [], fullSco
 
   box.replaceChildren(
     el('section', { className: 'panel row spread' }, picker, el('div', {}, left, ' ', average)),
+    el('div', { className: 'row score-status grade-status' }, status, retry),
     el('div', { className: 'grade' }, list, detail));
+  showStatus();
   showList();
+  scrollToCurrent();
   showDetail();
 });
 

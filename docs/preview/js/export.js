@@ -25,7 +25,7 @@ function exportPage() {
   const make = el('button', { className: 'btn btn-pink', type: 'button', onclick: () => busy(make, message, 'กำลังสร้างไฟล์...', async () => {
     const withNames = names.value() === 'yes';
     const label = rooms.value() ? room.name : 'ทุกห้อง';
-    const { tables } = await callApi('exportData', { classId: rooms.value(), withNames });
+    const { tables } = await callAfterSaves('exportData', { classId: rooms.value(), withNames });
     const suffix = `${label}${withNames ? ' มีชื่อ' : ''}`;
     files.replaceChildren(...(withNames ? [el('p', { className: 'rule' }, 'ไฟล์ชุดนี้มีชื่อเด็ก เก็บไว้กับครูเท่านั้น')] : []),
       el('div', { className: 'question stack' }, el('b', {}, 'ไฟล์ Excel จัดรูปแบบแล้ว'),
@@ -69,7 +69,7 @@ function backupPanel() {
       el('p', {}, `อัตโนมัติล่าสุด: ${showTime(autoAt)} · ล่าสุดทั้งหมด: ${showTime(latestAt)} · มี ${count} ฉบับ เก็บย้อนหลัง ${keepDays} วัน`));
   };
   const button = el('button', { className: 'btn', type: 'button', onclick: () => busy(button, message, 'กำลังสำรอง อาจใช้เวลาราวหนึ่งนาที...', async () => {
-    show(await callApi('backupNow'));
+    show(await callAfterSaves('backupNow'));
     return 'สำรองแล้ว';
   }) }, 'สำรองตอนนี้');
   callApi('backupStatus').then(show, (err) => { status.textContent = err.message; });

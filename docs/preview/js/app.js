@@ -58,7 +58,7 @@ function showLogin(message = '') {
   $('login').hidden = false;
   showGoogleButton();
   const keep = user?.role !== 'student' && unsaved(); // หมดเวลาระหว่างพิมพ์ เก็บหน้าไว้ให้ครูคนเดิมกลับมาบันทึก
-  say($('login-message'), 'bad', message + (keep ? '\nงานที่พิมพ์ค้างไว้ยังอยู่ ล็อกอินแล้วกดบันทึกอีกครั้ง' : ''));
+  say($('login-message'), 'bad', message + (keep ? '\nงานที่คุณครูทำค้างไว้ยังอยู่ ให้คุณครูล็อกอินก่อน แล้วกดบันทึกอีกครั้ง' : ''));
   if (keep) return;
   unsaved = () => false;
   closePage();
@@ -122,7 +122,19 @@ function closePage() {
   leavePage = () => {};
 }
 
+// คะแนนที่กำลังบันทึกต้องรู้ผลก่อนออก ถ้าไม่สำเร็จคุณครูต้องเป็นคนเห็น ไม่ใช่คนที่ล็อกอินต่อ
+async function finishSaves(button) {
+  const text = button.textContent;
+  button.disabled = true;
+  button.textContent = 'กำลังบันทึก...';
+  while (unsaved() === 'auto') await wait(200);
+  await scoreSaves;
+  button.textContent = text;
+  button.disabled = false;
+}
+
 async function logout() {
+  if (user?.role === 'teacher') await finishSaves($('logout'));
   if (!canLeave()) return;
   const token = sessionStorage.getItem(TOKEN_KEY);
   closePage();

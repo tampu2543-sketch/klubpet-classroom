@@ -265,6 +265,7 @@ summary { cursor: pointer; font-weight: 600; min-height: 44px; align-content: ce
 .blank { border: 2px dashed var(--pink-dark); }
 .blank legend::after { content: ' (ยังไม่ได้ตอบ)'; color: var(--pink-dark); }
 .quiz-send { align-items: center; }
+[data-role=student] form .message { scroll-margin-bottom: 70px; } /* เผื่อที่ให้ข้อความที่ยาวขึ้นเมื่อส่งไม่ได้ */
 form[tabindex]:focus, .panel[tabindex]:focus { outline: none; } /* โฟกัสให้โปรแกรมอ่านจอเท่านั้น กดเองไม่ได้ */
 
 /* ปุ่มเลือกไฟล์ */

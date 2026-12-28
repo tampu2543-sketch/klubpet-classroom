@@ -57,9 +57,10 @@ function showLogin(message = '') {
   $('app').hidden = true;
   $('login').hidden = false;
   showGoogleButton();
-  const keep = unsaved(); // หมดเวลาระหว่างพิมพ์ เก็บหน้าไว้ให้ครูคนเดิมกลับมาบันทึก
+  const keep = user?.role !== 'student' && unsaved(); // หมดเวลาระหว่างพิมพ์ เก็บหน้าไว้ให้ครูคนเดิมกลับมาบันทึก
   say($('login-message'), 'bad', message + (keep ? '\nงานที่พิมพ์ค้างไว้ยังอยู่ ล็อกอินแล้วกดบันทึกอีกครั้ง' : ''));
   if (keep) return;
+  unsaved = () => false;
   closePage();
   forgetUser();
   $('page').replaceChildren();

@@ -60,9 +60,11 @@ function missionStage(lesson, onLatest) {
   }
 
   drawFooter();
-  return el('div', { className: 'stack' },
+  const stage = el('div', { className: 'stack' },
     lesson.kind === 'worksheet' ? el('section', { className: 'panel' }, el('h3', {}, 'ทำใบงานกระดาษที่คุณครูแจก'), el('p', {}, 'ทำเสร็จแล้วส่งกระดาษให้คุณครู')) : '',
     ...lesson.missions.map((mission, i) => card(mission, i)), footer);
+  unsaved = () => stage.querySelector('[data-unsent]')?.dataset.unsent || false; // ถามก่อนออก ถ้าไฟล์ยังไม่ถึงคุณครู
+  return stage;
 }
 
 const sendLabel = ({ type, sent }) => (sent.length ? 'ส่งฉบับใหม่' : type === 'short' || type === 'choice' ? 'ส่งคำตอบ' : 'ส่งงาน');
@@ -79,17 +81,20 @@ function missionCard(mission, title, justSent, afterSend) {
 
   const onsubmit = (event) => {
     event.preventDefault();
-    const warn = (e) => e.preventDefault(); // เตือนถ้าปิดหน้าระหว่างส่ง
+    const { currentTarget: card } = event;
+    const before = card.dataset.unsent;
     busy(button, message, 'กำลังส่ง อย่าปิดหน้า', async () => {
-      window.addEventListener('beforeunload', warn);
+      card.dataset.unsent = 'กำลังส่งงานอยู่ ยังไม่ถึงคุณครู';
       form.box.inert = true;
       let latest;
       try {
         const work = await form.read();
+        message.scrollIntoView({ block: 'nearest' }); // จอมือถือต้องเห็นว่ากำลังส่งหรือส่งไม่ได้
         await wait(Math.random() * 1000); // ทั้งห้องกดพร้อมกัน จึงสุ่มเวลาส่ง
         latest = await sendWork('submit', { ...work, missionId: mission.missionId, requestId }, work.file ? 'ไฟล์' : 'คำตอบ');
       } finally {
-        window.removeEventListener('beforeunload', warn);
+        if (before) card.dataset.unsent = before;
+        else delete card.dataset.unsent;
         form.box.inert = false;
       }
       draft.clear();
@@ -179,10 +184,12 @@ function fileForm(mission) {
       if (work !== mine) return; // เลือกไฟล์อื่นไปแล้ว
       say(note, 'next', `เลือกแล้ว: ${fileName}\nกดปุ่ม "${sendLabel(mission)}" ต่อ`);
       text.textContent = image ? 'เปลี่ยนรูป' : 'เปลี่ยนไฟล์';
+      input.form.dataset.unsent = 'เลือกไฟล์แล้ว แต่ยังไม่ได้กดส่งให้คุณครู';
       if (image) Object.assign(preview, { src: 'data:image/jpeg;base64,' + content, hidden: false });
     } catch (err) {
       if (work !== mine) return;
       work = null;
+      delete input.form.dataset.unsent;
       say(note, 'bad', err.message);
     }
     input.value = ''; // เลือกไฟล์เดิมซ้ำได้

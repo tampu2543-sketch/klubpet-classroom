@@ -361,6 +361,9 @@ h2[tabindex] { outline: 0; scroll-margin-top: 60px; }
   .people :is(th, td) { padding: 8px 6px; white-space: normal; overflow-wrap: anywhere; }
   .actions { flex-direction: column; }
   .actions .btn { padding: 8px 10px; }
+  .score-row { grid-template-columns: 28px 74px auto 1fr; }
+  .score-row span:nth-child(2) { grid-column: 2 / -1; }
+  .score-row input { grid-column: 2; }
 }
 
 @media (prefers-reduced-motion: reduce) {

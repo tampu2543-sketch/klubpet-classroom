@@ -68,10 +68,11 @@ function topicEditor(topic, show, note) {
   function submit(event) {
     event.preventDefault();
     busy(save, message, 'กำลังบันทึก...', async () => {
-      const reply = await saveApi('saveTopic', {
+      checkLeftover(event.target);
+      const reply = await whileLocked(event.target.parentNode, async () => saveApi('saveTopic', {
         topicId: topic.topicId, title: title.value, summary: summary.value, imageSize: Number(size.value), fullScore: Number(fullScore.value),
         hasVideo: hasVideo.value === 'yes', videos: clips.list, missions: missions.read(), images: await pictures.read(), scratch: scratch.checked, confirmed,
-      });
+      }));
       if (reply.learners) {
         confirmed = true;
         save.textContent = 'ยืนยันการเปลี่ยน';
@@ -156,6 +157,7 @@ function clipEditor(videos, changed) {
   const list = videos.map((v) => ({ ...v }));
   const rows = el('div', { className: 'stack' });
   const link = el('input', { placeholder: 'https://youtu.be/...' });
+  link.dataset.leftover = 'ลิงก์วิดีโอยังไม่ได้เพิ่ม กด "เพิ่มวิดีโอ" ก่อน หรือลบลิงก์ออก แล้วกดบันทึกอีกครั้ง';
   const screen = el('div', { className: 'screen', hidden: true });
   const message = el('p', { className: 'message', role: 'status' });
   const add = el('button', { className: 'btn btn-blue', type: 'button', onclick: () => busy(add, message, 'กำลังตรวจคลิป ถ้าคลิปไม่เล่นเอง ให้กดเล่น', async () => {

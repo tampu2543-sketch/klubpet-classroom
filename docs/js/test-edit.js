@@ -59,7 +59,8 @@ function testEditor(test, units, show, note) {
   const onsubmit = (event) => {
     event.preventDefault();
     busy(save, message, 'กำลังบันทึก...', async () => {
-      const reply = await saveApi('saveTest', { testId: test.testId, title: title.value, unitId: unit.value, published: published.checked, questions: readQuestions(questions), confirmed });
+      checkLeftover(event.target);
+      const reply = await whileLocked(event.target.closest('.manage'), () => saveApi('saveTest', { testId: test.testId, title: title.value, unitId: unit.value, published: published.checked, questions: readQuestions(questions), confirmed }));
       if (reply.learners) {
         confirmed = true;
         save.textContent = 'ยืนยันการเปลี่ยน';
@@ -75,7 +76,7 @@ function testEditor(test, units, show, note) {
 }
 
 function resultView(test) {
-  return loadPage(async (page) => {
+  return loadPage(async function draw(page) {
     const { students, answers } = await callApi('testResults', { testId: test.testId, classId });
     const byId = new Map(students.map((s) => [s.studentId, s.attempts]));
     const time = (a) => (a.seconds === '' ? 'ไม่ทราบเวลา' : clock(a.seconds));
@@ -88,8 +89,10 @@ function resultView(test) {
     const message = el('p', { className: 'message', role: 'status' });
     const fix = (a) => {
       const button = el('button', { className: 'btn', type: 'button', onclick: () => busy(button, message, 'กำลังบันทึก...', async () => {
-        await saveApi('fixAnswer', { questionId: a.questionId, answer: a.answer, correct: !a.correct });
-        page.replaceWith(resultView(test));
+        await whileLocked(page, async () => {
+          await saveApi('fixAnswer', { questionId: a.questionId, answer: a.answer, correct: !a.correct });
+          await draw(page); // วาดทับที่เดิม จอไม่กระโดดกลับขึ้นบน ตรวจคำตอบถัดไปต่อได้
+        });
       }) }, a.correct ? 'เปลี่ยนเป็นไม่ถูก' : 'เปลี่ยนเป็นถูก');
       return button;
     };

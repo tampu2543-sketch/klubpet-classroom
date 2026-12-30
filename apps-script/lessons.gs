@@ -109,6 +109,7 @@ function lesson(topicId, user) {
     done,
     missions: learned || !student ? missionList(topic, submissions) : [],
     videos: clips,
+    scratch: (learned || !student) && scratchOf(topicId),
     nextId: done && next && next.topic.published === true ? next.topic.topic_id : '',
   };
 }
@@ -164,8 +165,10 @@ function acceptAndShow(req, user) {
 
 function studentStep(req, user, change) {
   if (user.role !== 'student') throw userError('บันทึกเฉพาะนักเรียน');
-  openTopic(req.topicId, user);
-  return once(req.requestId, () => updateProgress(user.studentId, req.topicId, change));
+  return once(req.requestId, () => {
+    openTopic(req.topicId, user); // ตรวจในล็อก ใช้ข้อมูลชุดเดียวกับที่จะแก้ จึงอ่านชีตครั้งเดียว
+    return updateProgress(user.studentId, req.topicId, change);
+  });
 }
 
 // ครูปลดล็อกรายคน ไม่ถือว่าส่งงานหรือดูวิดีโอเรื่องก่อนหน้าแล้ว

@@ -140,6 +140,20 @@ test('ส่งชุดเดิมซ้ำ ยอดและเหตุก�
   assert.deepEqual([row.max_sec, row.watched_sec, row.skip_attempts, row.last_sec], [20, 20, 2, 5]);
 });
 
+test('คำขอสองอันของคนเดียวกันมาชนกัน อันที่เขียนทีหลังไม่ลบสถานะดูจบ', () => {
+  const { kids, watch, state, passed, table, hooks } = withVideo();
+  watch(kids[0], { state: state(20) });
+  passed(200);
+  hooks.beforeWait = () => {
+    hooks.beforeWait = null;
+    watch(kids[0], { state: state(100, { done: true }) }); // เขียนเสร็จระหว่างที่อีกคำขออ่านชีตแล้วแต่ยังไม่ได้ล็อก
+  };
+  assert.equal(watch(kids[0], { state: state(60) }).data.progress.done, true);
+  const [row] = table('VideoProgress');
+  assert.notEqual(row.done_at, '');
+  assert.deepEqual([row.max_sec, row.watched_sec], [100, 100]);
+});
+
 test('อ้างว่าดูจบเร็วกว่าเวลาจริงไม่ได้ แต่ดูครบเวลาแล้วจบได้', () => {
   const { kids, watch, state, passed, table } = withVideo();
   const all = { state: state(100, { done: true }) };
@@ -265,6 +279,23 @@ test('เนื้อหาไม่ครบเป็นฉบับร่า�
   for (const bad of [{ title: '' }, { summary: '=1+1' }, { imageSize: 999 }, { fullScore: 0 }, { videos: [CLIP, CLIP] }, { videos: [{ youtubeId: 'x', durationSec: 9 }] }, { image: 'data:text/html;base64,AAAA' }]) {
     assert.equal(asTeacher('saveTopic', { topicId: 'T2', title: 'x', summary: 'x', imageSize: 480, fullScore: 15, hasVideo: false, videos: [], ...bad }).ok, false, JSON.stringify(bad));
   }
+});
+
+test('ปุ่มเปิด Scratch: ครูเปิดปิดได้รายเรื่อง เด็กเห็นเมื่อถึงขั้นส่งงาน', () => {
+  const { save, asTeacher, step, kids, table } = withVideo();
+  const settings = JSON.stringify(table('Settings'));
+  const seen = (topicId) => step(kids[0], 'lesson', topicId).data.scratch;
+  const listed = (topicId) => asTeacher('topics').data.find((t) => t.topicId === topicId).scratch;
+  assert.equal(listed('T0'), false);
+  save('T0', { scratch: true });
+  save('T1', { scratch: true, hasVideo: true, videos: [CLIP] });
+  assert.deepEqual([seen('T0'), listed('T0'), listed('T2'), seen('T1')], [true, true, false, false]); // T1 ยังดูวิดีโอไม่จบ
+  save('T0'); // หน้าเว็บรุ่นเดิมไม่ส่งค่านี้มา ค่าเดิมต้องอยู่
+  assert.equal(seen('T0'), true);
+  save('T0', { scratch: false });
+  assert.equal(seen('T0'), false);
+  assert.ok(JSON.stringify(table('Settings')).startsWith(settings.slice(0, -1))); // ค่าตั้งเดิมไม่ถูกแตะ
+  assert.equal(table('Settings').filter((s) => s.key === 'scratch_T0').length, 1);
 });
 
 test('เปลี่ยนวิดีโอหลังมีคนเรียนแล้ว ต้องยืนยันก่อน', () => {

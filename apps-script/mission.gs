@@ -105,6 +105,7 @@ function saveTogether(item) {
     const ofKind = (kind) => items.filter((i) => i.kind === kind);
     const refused = [...writeSubmissions(ofKind('work')), ...writeAttempts(ofKind('test'))];
     SpreadsheetApp.flush(); // ต้องอยู่ในชีตก่อนจึงบอกว่าสำเร็จ
+    if (ofKind('test').length) clearAttemptCounts();
     cache.putAll(Object.fromEntries(items.map(idOf).filter((saved) => !refused.includes(saved)).map((saved) => ['done_' + saved, '{}'])), 600);
     cache.removeAll(items.map((i) => 'pending_' + i.row.student_id));
     if (refused.includes(id)) throw userError('ส่งคำตอบแล้ว แก้ไม่ได้');

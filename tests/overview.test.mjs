@@ -62,3 +62,16 @@ test('แก้รูบริกเป็นฉบับใหม่ ฉบั�
   assert.match(save(dimensions, 2).error, /แก้ไม่ได้/);
   assert.equal(room.send(room.kids[0], room.missionOf('T0'), SB3).ok, true);
 });
+
+test('นับชิ้นงานรอตรวจต่อเรื่องตรงกันทั้งหน้าภาพรวมและหน้าตรวจ', () => {
+  const room = withVideo();
+  const waiting = (action = 'overview') => room.asTeacher(action, { classId: 'C1', topicId: 'T0' }).data.waiting;
+  assert.deepEqual([...waiting()], [2, 0, 0, 0, 0, 0, 0, 0]);
+  const { submissionId } = room.asTeacher('scores', { classId: 'C1', topicId: 'T0' }).data.students[0].versions[0];
+  assert.equal(room.asTeacher('saveScores', { topicId: 'T0', rubricVersion: 1, rows: [{ studentId: '1001', submissionId, levels: [4, 3, 2, 1] }] }).ok, true);
+  assert.equal(waiting()[0], 1);
+  room.send(room.kids[0], room.missionOf('T0'), SB3); // ส่งฉบับใหม่หลังตรวจ ต้องกลับมารอตรวจ
+  assert.deepEqual([waiting()[0], waiting('scores')[0]], [2, 2]);
+  room.asTeacher('leaveClass', { classId: 'C1', studentId: '1002' });
+  assert.equal(waiting()[0], 1);
+});

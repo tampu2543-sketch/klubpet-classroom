@@ -131,13 +131,13 @@ function checkImport(rawRows, students, classes) {
   const rows = rawRows.map((raw, i) => {
     try {
       const studentId = cleanText(raw.studentId, 'รหัสประจำตัว');
+      if (!/^\w{1,20}$/.test(studentId)) throw userError('รหัสประจำตัวต้องเป็นตัวเลขหรืออักษรอังกฤษ ตอนนี้เป็น "' + studentId + '"');
       const row = {
         studentId,
         ...checkPerson(raw, studentId, emailOwner, (students.find((s) => String(s.student_id) === studentId) || {}).email),
         password: checkPassword(raw.password),
         classIds: classes.filter((c) => c.name === String(raw.className).trim()).map((c) => c.class_id),
       };
-      if (!/^\w{1,20}$/.test(row.studentId)) throw userError('รหัสประจำตัวต้องเป็นตัวเลขหรืออักษรอังกฤษ');
       if (!row.classIds.length) throw userError('ไม่พบห้อง "' + String(raw.className).trim() + '" ให้สร้างห้องก่อน');
       if (ids.has(row.studentId)) throw userError('รหัสประจำตัวซ้ำในไฟล์');
       ids.add(row.studentId);

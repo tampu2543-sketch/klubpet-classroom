@@ -1,6 +1,7 @@
 // หน้าครู: ข้อความรูบริก แก้ได้ก่อนให้คะแนนชิ้นแรก หลังจากนั้นล็อก
 
 function rubricPage(note = '') {
+  unsaved = () => false;
   return loadPage(async (page) => {
     const { version, locked, dimensions } = await callApi('rubric');
     const message = el('p', { className: 'message', role: 'status' }, note);
@@ -16,15 +17,15 @@ function rubricPage(note = '') {
     const onsubmit = (event) => {
       event.preventDefault();
       busy(save, message, 'กำลังบันทึก...', async () => {
-        const reply = await saveApi('saveRubric', { version, dimensions: fields.map((f) => f.read()) });
-        reload(reply.version === version ? 'ข้อความเหมือนเดิม จึงไม่สร้างฉบับใหม่' : `บันทึกเป็นฉบับที่ ${reply.version} แล้ว`);
+        const reply = await whileLocked(page, () => saveApi('saveRubric', { version, dimensions: fields.map((f) => f.read()) }));
+        reload(reply.version === version ? 'ข้อความเหมือนเดิม จึงไม่สร้างฉบับใหม่' : savedNote(`บันทึกเป็นฉบับที่ ${reply.version} แล้ว`));
       });
     };
-    page.replaceChildren(el('form', { className: 'panel stack', onsubmit, oninput: () => { message.textContent = 'มีการแก้ที่ยังไม่ได้บันทึก'; } },
+    page.replaceChildren(el('form', { className: 'panel stack', onsubmit, oninput: () => { unsaved = () => true; message.textContent = 'มีการแก้ที่ยังไม่ได้บันทึก'; } },
       el('div', { className: 'row spread' }, el('h3', {}, `เกณฑ์ฉบับที่ ${version}`), pill(locked ? ['ล็อกแล้ว', 'p-lock'] : ['แก้ได้', 'p-ok'])),
       el('p', { className: 'rule' }, locked ? 'ให้คะแนนด้วยเกณฑ์ฉบับนี้แล้ว จึงแก้ไม่ได้ เพื่อให้ชิ้นงานก่อนเรียนและโครงงานใช้เกณฑ์เดียวกัน'
         : 'แก้ได้จนกว่าจะให้คะแนนชิ้นแรก หลังจากนั้นระบบล็อก ฉบับที่ 1 ตรงกับตาราง 3.4 ของเล่ม ถ้าแก้ต้องแก้ในเล่มให้ตรงกัน'),
-      ...fields.map((f) => f.box), message, locked ? '' : el('div', {}, save)),
+      ...fields.map((f) => f.box), el('div', { className: locked ? '' : 'save-bar' }, locked ? '' : save, message)),
     ENV === 'test' && locked ? unlockButton(reload) : '');
   });
 }

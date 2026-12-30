@@ -88,6 +88,7 @@ function restoreLatestBackup() {
     props.setProperty('SHEET_ID_BEFORE_RESTORE', props.getProperty('SHEET_ID'));
     props.setProperty('SHEET_ID', restored.getId());
     CacheService.getScriptCache().removeAll(['settings', ...Object.keys(TABLES).map((name) => 'table_' + name)]);
+    clearAttemptCounts();
   });
   console.log('กู้คืนจากฉบับ ' + latest.at + ' แล้ว ชีตที่ใช้ตอนนี้: ' + openDb().getUrl());
 }

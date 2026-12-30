@@ -47,7 +47,9 @@ function missionEditor(topic, changed) {
       const required = el('input', { type: 'checkbox', checked: m.required, onchange: () => { m.required = required.checked; } });
       return el('section', { className: 'mission-edit stack' },
         el('div', { className: 'row spread' }, el('b', {}, missionTitle(m, i, topic.kind)),
-          m.main ? pill(['บังคับเสมอ', 'p-now']) : el('button', { className: 'btn', type: 'button', onclick: () => update(() => list.splice(i, 1)) }, 'ลบภารกิจ')),
+          m.main ? pill(['บังคับเสมอ', 'p-now']) : el('button', { className: 'btn', type: 'button', onclick: () => {
+            if (!m.prompt.trim() || confirm(`ลบ "${m.prompt.trim().slice(0, 60)}"${m.questions.length ? ` และข้อสอบ ${m.questions.length} ข้อ` : ''} ไหม\n\nจะลบจริงเมื่อกดบันทึก งานที่นักเรียนส่งแล้วยังเก็บไว้`)) update(() => list.splice(i, 1));
+          } }, 'ลบภารกิจ')),
         el('label', {}, 'คำถามหรือคำสั่งถึงนักเรียน', prompt),
         m.type === 'choice' ? questionEditor(m.questions, update) : '',
         m.main ? '' : el('label', {}, required, ' บังคับ (ต้องส่งก่อน เรื่องถัดไปจึงเปิด)'));
@@ -62,9 +64,19 @@ function missionEditor(topic, changed) {
     rows, task ? '' : el('div', { className: 'row' }, el('label', {}, 'ชนิดภารกิจ', type), add)) };
 }
 
+// ข้อความที่พิมพ์แล้วแต่ลืมกดปุ่มเพิ่ม ให้หยุดก่อนบันทึก ไม่อย่างนั้นจะหายไปเงียบ ๆ
+function checkLeftover(form) {
+  const left = [...form.querySelectorAll('[data-leftover]')].find((box) => box.value.trim() && !box.closest('[hidden]'));
+  if (!left) return;
+  left.closest('details')?.setAttribute('open', '');
+  left.focus();
+  throw new Error(left.dataset.leftover);
+}
+
 // withShort: แบบทดสอบมีข้อตอบสั้นได้ ภารกิจเลือกตอบไม่มี
 function questionEditor(questions, update, withShort = false) {
   const paste = el('textarea', { rows: 6, placeholder: '1. คำถามข้อแรก\nก. ตัวเลือก\n*ข. ตัวเลือกที่ถูก\n2. คำถามข้อสอง' });
+  paste.dataset.leftover = 'ข้อสอบที่วางไว้ยังไม่ได้แยกเป็นข้อ กด "แยกเป็นข้อ" ก่อน หรือลบข้อความออก แล้วกดบันทึกอีกครั้ง';
   paste.addEventListener('input', (e) => e.stopPropagation());
   const note = el('p', { className: 'message', role: 'status' });
   const split = () => {
@@ -81,7 +93,7 @@ function questionEditor(questions, update, withShort = false) {
       question.setAttribute('aria-label', `คำถามข้อ ${n + 1}`);
       const warning = el('small', { className: 'wrong', hidden: q.answer >= 0 }, 'ยังไม่ได้เลือกข้อที่ถูก');
       return el('div', { className: 'question stack' },
-        el('div', { className: 'line' }, el('b', {}, `${n + 1}.`), question, small('ลบข้อ', () => update(() => questions.splice(n, 1)))),
+        el('div', { className: 'line' }, el('b', {}, `${n + 1}.`), question, small('ลบข้อ', () => { if (!q.question.trim() || confirm(`ลบข้อ ${n + 1} "${q.question.trim().slice(0, 60)}" ไหม`)) update(() => questions.splice(n, 1)); })),
         ...(q.type === 'short' ? [acceptedEditor(q)] : [...q.options.map((text, i) => {
           const radio = el('input', { type: 'radio', name: group, checked: q.answer === i, onchange: () => { q.answer = i; warning.hidden = true; } });
           radio.setAttribute('aria-label', `ตัวเลือก ${i + 1} เป็นข้อที่ถูก`);

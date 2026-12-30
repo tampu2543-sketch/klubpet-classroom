@@ -9,17 +9,41 @@ function plainAnswer(text) {
   return String(text).normalize('NFKC').toLowerCase().replace(/\s/g, '').replace(/[๐-๙]/g, (d) => d.charCodeAt(0) - 0x0e50);
 }
 
-const attemptsOf = (studentId, testId) => readTable('TestAttempts').filter((a) => String(a.student_id) === studentId && (!testId || a.test_id === testId));
+const attemptsOf = (studentId, testId) => readTable('TestAttempts').filter((a) => String(a.student_id) === studentId && a.test_id === testId);
 
 // ---------- นักเรียน: ไม่ส่งตัวเลขคะแนน และไม่ส่งเฉลยก่อนส่งคำตอบ ----------
 
+// จำนวนครั้งที่ทำของทั้งห้อง จำไว้ 1 นาที ชื่อที่จำเปลี่ยนทุกครั้งที่มีคนส่ง คนที่อ่านค้างอยู่จึงเอาของเก่ามาทับไม่ได้
+function attemptCounts() {
+  const cache = CacheService.getScriptCache();
+  const key = 'attempts_' + cache.get('attempts_version');
+  const cached = cache.get(key);
+  if (cached) return JSON.parse(cached);
+  const counts = {};
+  for (const a of readTable('TestAttempts')) {
+    const id = a.student_id + ' ' + a.test_id;
+    counts[id] = (counts[id] || 0) + 1;
+  }
+  try {
+    cache.put(key, JSON.stringify(counts), 60);
+  } catch (err) {
+    console.log('จำนวนครั้งที่ทำใหญ่เกินแคช 100 KB จึงอ่านจากชีตทุกครั้ง');
+  }
+  return counts;
+}
+
+// ต้องเรียกหลังข้อมูลลงชีตแล้ว และก่อนตอบว่าสำเร็จ
+function clearAttemptCounts() {
+  CacheService.getScriptCache().put('attempts_version', Utilities.getUuid(), SESSION_SECONDS);
+}
+
 function publishedTests(user) {
-  const attempts = attemptsOf(user.studentId);
+  const counts = attemptCounts();
   return readCached('Tests').filter((t) => t.published === true).map((t) => ({
     testId: t.test_id,
     title: t.title,
     questions: activeQuestions(t.test_id).length,
-    attempts: attempts.filter((a) => a.test_id === t.test_id).length,
+    attempts: counts[user.studentId + ' ' + t.test_id] || 0,
   }));
 }
 
@@ -61,6 +85,7 @@ function submitTest(req, user) {
       },
     });
   }
+  else clearAttemptCounts();
   cache.remove(key);
   return {};
 }

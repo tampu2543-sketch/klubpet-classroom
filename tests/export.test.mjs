@@ -6,7 +6,7 @@ import vm from 'node:vm';
 import { SB3, withVideo } from './room.mjs';
 
 const page = vm.createContext({ Blob, TextEncoder });
-for (const file of ['export', 'xlsx']) vm.runInContext(readFileSync(new URL(`../docs/js/${file}.js`, import.meta.url), 'utf8'), page);
+for (const file of ['export', 'xlsx', 'students']) vm.runInContext(readFileSync(new URL(`../docs/js/${file}.js`, import.meta.url), 'utf8'), page);
 const BACKUP = 'backup-id-for-testing-only';
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const records = ({ header, rows }) => rows.map((r) => { assert.equal(r.length, header.length); return Object.fromEntries(header.map((h, i) => [h, r[i]])); });
@@ -142,4 +142,13 @@ test('กู้คืน: กลับไปใช้ข้อมูล ณ ฉ�
   assert.deepEqual([rows(id), rows('sheet'), room.dbs.get(id).getName()], [sent, sent + 1, room.dbs.get('sheet').getName()]);
   assert.equal(room.send(room.kids[0], room.missionOf('T0'), SB3).ok, true);
   assert.deepEqual([rows(id), rows('sheet'), rows('copy1')], [sent + 1, sent + 1, sent]);
+});
+
+test('ไฟล์รายชื่อของครู: ครบทุกคน รหัสประจำตัวยังเป็นข้อความ ไม่มีรหัสผ่านและรหัสวิจัย', async () => {
+  const room = withVideo();
+  const { students } = room.asTeacher('roster').data;
+  const table = page.rosterTable(students, 'ป.4/1');
+  assert.deepEqual(records(plain(table)).map((r) => [r['เลขที่'], r['รหัสประจำตัว'], r['ชื่อผู้ใช้'], r['กลุ่มตัวอย่าง']]), [[1, '1001', 'S1001', 1], [2, '1002', 'S1002', 1]]);
+  const file = await page.toXlsx([table], 'ป.4/1').text();
+  for (const s of room.table('Students')) for (const secret of ['secret-', s.password_hash, s.password_salt, `>${s.research_code}<`]) assert.ok(!file.includes(secret));
 });

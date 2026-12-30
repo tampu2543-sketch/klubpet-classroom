@@ -11,19 +11,20 @@ let editing = 'T1'; // จำเรื่องที่แก้ล่าสุ
 function managePage() {
   return loadPage(async (page) => {
     let topics = await callApi('topics');
-    const show = (topicId, latest = topics) => {
+    const show = (topicId, latest = topics, note = '') => {
       if (!page.isConnected) return;
       topics = latest;
       closePage();
+      unsaved = () => false;
       editing = topicId;
       const total = sum(topics.filter((t) => !isTask(t)).map((t) => t.fullScore));
       const list = el('section', { className: 'panel stack' }, el('h3', {}, UNIT_TITLE),
         el('small', {}, 'เรียนตามลำดับ เรื่องถัดไปเปิดเมื่อเรื่องก่อนหน้าจบ'),
-        ...topics.map((t) => el('button', { type: 'button', className: 'topic-row' + (t.topicId === topicId ? ' on' : ''), onclick: () => show(t.topicId) },
+        ...topics.map((t) => el('button', { type: 'button', className: 'topic-row' + (t.topicId === topicId ? ' on' : ''), onclick: () => { if (canLeave()) show(t.topicId); } },
           el('span', {}, `${badge(t)} ${t.title}`), pill(t.published ? ['เผยแพร่แล้ว', 'p-ok'] : ['ฉบับร่าง', 'p-todo']))),
         el('p', { className: total === E1_FULL ? 'muted' : 'message' }, `คะแนนเต็มตอน 1–6 รวม ${total}${total === E1_FULL ? '' : ` (ควรรวมได้ ${E1_FULL})`}`),
         ...(ENV === 'test' ? [sampleButton(show), loadTestButton()] : []));
-      page.replaceChildren(el('div', { className: 'manage' }, list, topicEditor(topics.find((t) => t.topicId === topicId), show)));
+      page.replaceChildren(el('div', { className: 'manage' }, list, topicEditor(topics.find((t) => t.topicId === topicId), show, note)));
     };
     show(editing);
   });
@@ -38,7 +39,7 @@ function sampleButton(show) {
   return el('div', { className: 'rule stack' }, el('small', {}, 'เฉพาะระบบทดลอง: ใส่สรุป ภาพ คลิป และภารกิจตัวอย่างในชิ้นงานก่อนเรียนและตอน 1–3 แทนของเดิม'), button, message);
 }
 
-function topicEditor(topic, show) {
+function topicEditor(topic, show, note) {
   const task = isTask(topic);
   const title = el('input', { value: topic.title, required: true, maxLength: 100 });
   const summary = el('textarea', { value: topic.summary, rows: 4, maxLength: 1000 });
@@ -50,12 +51,14 @@ function topicEditor(topic, show) {
   const clips = clipEditor(topic.videos, () => changed());
   const missions = missionEditor(topic, () => changed());
   const pictures = imageEditor(topic, size, () => changed());
-  const message = el('p', { className: 'message', role: 'status' });
+  const scratch = el('input', { type: 'checkbox', checked: topic.scratch });
+  const message = el('p', { className: 'message', role: 'status' }, note);
   const save = el('button', { className: 'btn btn-pink' }, 'บันทึก');
   let confirmed = false;
 
   function changed() {
     confirmed = false;
+    unsaved = () => true;
     save.textContent = 'บันทึก';
     message.textContent = 'มีการแก้ที่ยังไม่ได้บันทึก';
     clips.box.hidden = hasVideo.value === 'no';
@@ -65,16 +68,17 @@ function topicEditor(topic, show) {
   function submit(event) {
     event.preventDefault();
     busy(save, message, 'กำลังบันทึก...', async () => {
-      const reply = await saveApi('saveTopic', {
+      checkLeftover(event.target);
+      const reply = await whileLocked(event.target.parentNode, async () => saveApi('saveTopic', {
         topicId: topic.topicId, title: title.value, summary: summary.value, imageSize: Number(size.value), fullScore: Number(fullScore.value),
-        hasVideo: hasVideo.value === 'yes', videos: clips.list, missions: missions.read(), images: await pictures.read(), confirmed,
-      });
+        hasVideo: hasVideo.value === 'yes', videos: clips.list, missions: missions.read(), images: await pictures.read(), scratch: scratch.checked, confirmed,
+      }));
       if (reply.learners) {
         confirmed = true;
         save.textContent = 'ยืนยันการเปลี่ยน';
         return `มีนักเรียนเรียนหรือส่งงานเรื่องนี้แล้ว ${reply.learners} คน ถ้าเปลี่ยนวิดีโอหรือภารกิจ นักเรียนจะได้เรียนไม่เหมือนกัน งานและคำตอบเดิมยังเก็บไว้ กดยืนยันถ้าต้องการเปลี่ยน`;
       }
-      show(topic.topicId, reply.topics);
+      show(topic.topicId, reply.topics, savedNote(reply.published ? 'บันทึกแล้ว นักเรียนเห็นทันที' : `บันทึกแล้ว แต่ยังเป็นฉบับร่าง ขาด${reply.missing.join('และ')}`));
     });
   }
 
@@ -84,9 +88,11 @@ function topicEditor(topic, show) {
     task ? '' : el('label', {}, 'คะแนนเต็มของตอนนี้', fullScore),
     task ? '' : el('label', {}, 'สรุปสั้น ๆ', summary),
     pictures.box,
-    el('label', {}, 'วิดีโอของเรื่องนี้', hasVideo), clips.box, missions.box,
+    el('label', {}, 'วิดีโอของเรื่องนี้', hasVideo), clips.box,
+    el('label', { className: 'option' }, scratch, ' มีปุ่ม "เปิด Scratch" ให้นักเรียนในหน้าส่งงาน'),
+    missions.box,
     topic.published ? '' : el('p', { className: 'rule' }, `ฉบับร่าง นักเรียนยังไม่เห็น เมื่อบันทึก${task ? 'ภาพโจทย์' : 'สรุปหรือภาพ'}และวิดีโอครบแล้ว จะเผยแพร่ให้เอง`),
-    message, el('div', { className: 'row' }, save, linkButton('#lesson/' + topic.topicId, 'ดูหน้าที่นักเรียนเห็น', '')));
+    el('div', { className: 'save-bar' }, el('div', { className: 'row' }, save, linkButton('#lesson/' + topic.topicId, 'ดูหน้าที่นักเรียนเห็น', '')), message));
 }
 
 // แถวของรายการที่เลื่อนลำดับและลบได้ ใช้กับคลิปและภาพ
@@ -151,6 +157,7 @@ function clipEditor(videos, changed) {
   const list = videos.map((v) => ({ ...v }));
   const rows = el('div', { className: 'stack' });
   const link = el('input', { placeholder: 'https://youtu.be/...' });
+  link.dataset.leftover = 'ลิงก์วิดีโอยังไม่ได้เพิ่ม กด "เพิ่มวิดีโอ" ก่อน หรือลบลิงก์ออก แล้วกดบันทึกอีกครั้ง';
   const screen = el('div', { className: 'screen', hidden: true });
   const message = el('p', { className: 'message', role: 'status' });
   const add = el('button', { className: 'btn btn-blue', type: 'button', onclick: () => busy(add, message, 'กำลังตรวจคลิป ถ้าคลิปไม่เล่นเอง ให้กดเล่น', async () => {

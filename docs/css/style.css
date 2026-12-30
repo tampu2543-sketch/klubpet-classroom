@@ -225,3 +225,149 @@ summary { cursor: pointer; font-weight: 600; min-height: 44px; align-content: ce
   .body { grid-template-columns: 232px minmax(0, 1fr); gap: 20px; padding: 20px; align-items: start; }
   .nav { display: grid; }
 }
+
+/* หน้านักเรียน */
+/* ข้อความรอ สำเร็จ และไม่สำเร็จ ต่างกันทั้งสีและเครื่องหมาย */
+:is([data-role=student] .message, #opening, #login-message)[data-state]:not(:empty) { justify-self: start; padding: 8px 14px; border: 2px solid; border-radius: 12px; }
+:is([data-role=student] .message, #opening, #login-message)[data-state]:not(:empty)::before { display: inline-block; margin-right: 8px; font-weight: 700; }
+:is([data-role=student] .message, #opening, #login-message):is([data-state=wait], [data-state=next]) { background: #EAF5FE; color: #14588C; }
+:is([data-role=student] .message, #opening, #login-message)[data-state=ok] { background: #DDF3E3; color: #1E6B37; }
+:is([data-role=student] .message, #opening, #login-message)[data-state=bad] { background: #FDEEF5; color: var(--pink-dark); }
+:is([data-role=student] .message, #opening, #login-message)[data-state=ok]:not(:empty)::before { content: '✓'; }
+:is([data-role=student] .message, #opening, #login-message)[data-state=bad]:not(:empty)::before { content: '!'; }
+:is([data-role=student] .message, #opening, #login-message)[data-state=wait]:not(:empty)::before {
+  content: ''; width: 16px; height: 16px; border: 3px solid; border-right-color: transparent; border-radius: 50%; vertical-align: -3px;
+  animation: turn 1.2s linear 25; /* หยุดเองใน 30 วินาที */
+}
+#opening { margin: 24px auto; font-weight: 600; white-space: pre-line; }
+#opening .btn { margin-top: 10px; }
+#opening .quiet { font-size: 14px; }
+
+@keyframes turn { to { transform: rotate(360deg); } }
+
+/* ฉลองเมื่อทำเสร็จ: เครื่องหมายถูกเด้ง แล้วจุดสีกระจายออก รวมราวหนึ่งวินาที */
+.cheer { position: relative; display: grid; place-items: center; width: 64px; height: 64px; margin: 18px 24px; border-radius: 50%; background: #2E8546; color: #fff; font-size: 38px; font-weight: 700; line-height: 1; animation: pop .4s cubic-bezier(.3, 1.6, .6, 1); }
+.cheer i { position: absolute; width: 10px; height: 10px; border-radius: 50%; background: var(--pink); opacity: 0; animation: scatter .7s .3s ease-out; }
+.cheer i:nth-child(3n) { background: var(--blue); }
+.cheer i:nth-child(3n + 1) { background: #E9A23B; }
+.cheer i:nth-child(1) { --turn: 0deg; }
+.cheer i:nth-child(2) { --turn: 45deg; }
+.cheer i:nth-child(3) { --turn: 90deg; }
+.cheer i:nth-child(4) { --turn: 135deg; }
+.cheer i:nth-child(5) { --turn: 180deg; }
+.cheer i:nth-child(6) { --turn: 225deg; }
+.cheer i:nth-child(7) { --turn: 270deg; }
+.cheer i:nth-child(8) { --turn: 315deg; }
+@keyframes pop { from { transform: scale(0); } }
+@keyframes scatter { from { transform: rotate(var(--turn)) translateY(-28px); opacity: 1; } to { transform: rotate(var(--turn)) translateY(-54px); opacity: 0; } }
+
+/* ข้อที่ยังไม่ได้ตอบ */
+.blank { border: 2px dashed var(--pink-dark); }
+.blank legend::after { content: ' (ยังไม่ได้ตอบ)'; color: var(--pink-dark); }
+.quiz-send { align-items: center; }
+[data-role=student] form .message { scroll-margin-bottom: 70px; } /* เผื่อที่ให้ข้อความที่ยาวขึ้นเมื่อส่งไม่ได้ */
+form[tabindex]:focus, .panel[tabindex]:focus { outline: none; } /* โฟกัสให้โปรแกรมอ่านจอเท่านั้น กดเองไม่ได้ */
+
+/* ปุ่มเลือกไฟล์ */
+.file-pick { justify-items: start; }
+.file-pick label { position: relative; }
+.file-pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.file-pick label:focus-within { outline: 3px solid var(--blue); outline-offset: 2px; }
+.file-pick img { max-width: min(100%, 320px); max-height: 240px; border: 2px solid var(--line); border-radius: 12px; }
+
+/* จัดหน้า */
+.rule ol { margin: 0 0 6px; padding-left: 24px; }
+[data-role=student] td:first-child { white-space: normal; min-width: 130px; }
+[data-role=student] .btn { transition: transform .15s; }
+[data-role=student] .btn:not([disabled]):active { transform: translateY(3px); }
+
+/* รูปประกอบข้อความ */
+.icon { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; }
+.icon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.step .icon { width: 32px; height: 32px; }
+.lock-note { display: flex; align-items: center; gap: 6px; }
+.lock-note .icon { width: 22px; }
+@media (max-width: 759px) {
+  [data-role=student] .nav a { flex-direction: column; gap: 0; }
+  [data-role=student] .nav a .icon { border: 0; background: none; color: inherit; }
+}
+
+/* วิดีโอและปุ่มเล่นพอดีกับความสูงจอ ปุ่มอยู่แถวเดียว ยูทูบกำหนดให้ตัวเล่นสูงอย่างน้อย 200px (ไม่รวมขอบ) */
+.video { padding: 10px; scroll-margin-top: 6px; }
+.video:not(:fullscreen, .full) .screen { width: min(100%, (100vh - 160px) * 16 / 9); width: min(100%, (100dvh - 160px) * 16 / 9); min-height: 206px; justify-self: center; }
+.video:not(:fullscreen, .full) .controls input[type=range] { flex: 1 1 calc(100% - 130px); width: auto; }
+.video:not(:fullscreen, .full) .time { order: -1; margin: 0; }
+.video:not(:fullscreen, .full) .controls .btn { padding: 8px 12px; }
+
+@media (max-width: 759px) {
+  .login-brand { padding: 14px; gap: 4px; }
+  .login-brand img { width: 72px; height: 72px; }
+  .login-form { padding: 18px 20px; }
+  [data-role=student] .topbar { flex-wrap: nowrap; padding: 6px 12px; }
+  [data-role=student] .topbar img { width: 40px; height: 40px; }
+  [data-role=student] .sysname { display: none; }
+  [data-role=student] .user { flex: 1; min-width: 0; }
+  [data-role=student] .nav { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 5px; }
+  [data-role=student] .nav a { justify-content: center; padding: 6px 4px; }
+}
+
+/* ตัวหนังสือและปุ่มใหญ่ อ่านและแตะง่าย */
+[data-role=student] { font-size: 18px; }
+[data-role=student] h1 { font-size: 26px; }
+[data-role=student] h2 { font-size: 23px; }
+[data-role=student] h3 { font-size: 20px; }
+[data-role=student] .summary-text { font-size: 20px; }
+[data-role=student] :is(small, .lock-note, .versions, td, th, .pill) { font-size: 16px; }
+[data-role=student] :is(.btn, .option, button.pill) { min-height: 52px; }
+[data-role=student] .btn { display: inline-flex; align-items: center; justify-content: center; }
+[data-role=student] .topbar .btn { min-height: 44px; font-size: 16px; }
+[data-role=student] button.pill { font-size: 14px; }
+[data-role=student] .nav a { font-size: 17px; }
+
+/* หน้าครู */
+.saved { display: inline-block; color: #1E6B37; animation: saved .25s ease-out; }
+@keyframes saved { from { transform: translateY(6px); } }
+.score-status { position: sticky; top: 0; z-index: 1; align-items: center; margin: 0 -16px; padding: 8px 16px; background: var(--paper); border-bottom: 2px solid var(--line); }
+.grade-status { margin: 0; border: 2px solid var(--line); border-radius: 12px; }
+.save-bar { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 -16px -16px; padding: 10px 16px 14px; background: var(--paper); border-top: 2px solid var(--line); border-radius: 0 0 12px 12px; }
+.save-bar .message { flex: 1 1 200px; }
+form:has(.screen:not([hidden])) .save-bar { position: static; } /* ระหว่างอ่านความยาวคลิป ห้ามทับตัวเล่นยูทูบ */
+.student-list { position: relative; }
+h2[tabindex] { outline: 0; scroll-margin-top: 60px; }
+@media (max-width: 699px) {
+  .student-list { max-height: 240px; }
+}
+@media (min-width: 700px) {
+  .grade { grid-template-columns: 230px minmax(0, 1fr); }
+}
+@media (min-width: 900px) {
+  .grade { grid-template-columns: 290px minmax(0, 1fr); }
+  .nav { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; } /* หน้ายาวก็เปลี่ยนเมนูได้โดยไม่ต้องเลื่อนกลับขึ้นไป */
+}
+.filter, .who { align-items: center; }
+.filter > input { flex: 1 1 220px; width: auto; }
+.waiting { align-items: center; }
+.waiting b { font-size: 20px; margin-right: auto; }
+.name-link { display: block; color: var(--blue-dark); font-weight: 600; }
+.name-link small { display: block; font-weight: 400; }
+.wide-names :is(th, td):first-child { position: sticky; left: 0; background: var(--paper); white-space: normal; min-width: 150px; }
+.wide-names th:first-child { background: #F3E4C6; }
+.rules { padding-left: 30px; }
+.row > label { min-width: 0; } /* ช่องเลือกไฟล์กว้างกว่าจอมือถือ */
+.people tr[hidden] + tr:has(> .form-cell) { display: none; } /* ฟอร์มซ่อนและกลับมาพร้อมแถวของเด็กคนนั้น */
+.person small { display: block; }
+.actions { display: flex; gap: 8px; }
+.form-cell { padding: 16px; background: #EAF5FE; white-space: normal; }
+@media (max-width: 699px) { /* มือถือ: เหลือช่องที่ใช้หาเด็ก ปุ่มจะได้อยู่ในจอ */
+  .people :is(th, td):is(:nth-child(1):not(.form-cell), :nth-child(4)) { display: none; }
+  .people :is(th, td) { padding: 8px 6px; white-space: normal; overflow-wrap: anywhere; }
+  .actions { flex-direction: column; }
+  .actions .btn { padding: 8px 10px; }
+  .score-row { grid-template-columns: 28px 74px auto 1fr; }
+  .score-row span:nth-child(2) { grid-column: 2 / -1; }
+  .score-row input { grid-column: 2; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before { animation: none !important; transition: none !important; }
+}

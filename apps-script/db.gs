@@ -17,11 +17,13 @@ function getSetting(key) {
 // อ่านชีตครั้งหนึ่งราว 0.3 วินาทีไม่ว่ากี่แท็บ จึงอ่านทุกแท็บหลักพร้อมกันแล้วใช้ตลอดคำขอนี้ แท็บประวัติยาวขึ้นเรื่อย ๆ จึงอ่านแยก
 const LOG_TABLES = ['ContentLog', 'VideoEvents', 'AccessLog', 'ScoreLog'];
 let loaded = {};
+let cachedText = {};
 let batchFailed = false;
 
 // ต้องเรียกเมื่อเริ่มคำขอและเมื่อได้ล็อก เพราะคนอื่นอาจเพิ่งเขียน
 function forgetTables() {
   loaded = {};
+  cachedText = {};
 }
 
 function loadTables(names) {
@@ -46,11 +48,17 @@ function readTable(name) {
   return rows.map((row) => Object.fromEntries(header.map((column, i) => [column, row[i] === undefined ? '' : row[i]]))); // ช่องว่างท้ายแถวไม่ถูกส่งมา
 }
 
-// เนื้อหาที่ทั้งห้องอ่านซ้ำ จำไว้ 1 นาที ล้างทันทีเมื่อครูบันทึก
+// อ่านแถวเดียวจากชีตโดยตรง ใช้ในล็อกที่ต้องสั้น
+function readRow(name, row) {
+  const [values] = openDb().getSheetByName(name).getRange(row, 1, 1, TABLES[name].length).getValues();
+  return Object.fromEntries(TABLES[name].map((column, i) => [column, values[i]]));
+}
+
+// เนื้อหาที่ทั้งห้องอ่านซ้ำ จำไว้ 1 นาที ล้างทันทีเมื่อครูบันทึก และถามแคชแท็บละครั้งต่อคำขอ
 function readCached(name) {
   const cache = CacheService.getScriptCache();
-  const cached = cache.get('table_' + name);
-  if (cached) return JSON.parse(cached);
+  cachedText[name] = cachedText[name] || cache.get('table_' + name);
+  if (cachedText[name]) return JSON.parse(cachedText[name]);
   const rows = readTable(name);
   try {
     cache.put('table_' + name, JSON.stringify(rows), 60);
@@ -81,8 +89,11 @@ function writeTable(name, rows) {
   writeRows(name, 2, rows);
 }
 
+// คืนเลขแถวแรกที่เขียน
 function appendRows(name, rows) {
-  writeRows(name, openDb().getSheetByName(name).getLastRow() + 1, rows);
+  const firstRow = openDb().getSheetByName(name).getLastRow() + 1;
+  writeRows(name, firstRow, rows);
+  return firstRow;
 }
 
 function hasId(name, id) {

@@ -46,22 +46,29 @@ function watch(req, user) {
       round: positive(e.round),
     }));
 
-  // หาแถวก่อนล็อก แถวไม่เคยถูกลบหรือสลับ ล็อกจึงสั้น
-  let rows = readTable('VideoProgress');
-  let index = rows.findIndex(isMine);
-  if (index < 0) requireClip(video, user);
+  // จำเลขแถวไว้ ไม่ต้องอ่านทั้งตารางทุกครั้งที่ส่งยอด แต่ต้องเช็กก่อนว่าแถวนั้นเป็นของคนนี้จริง
+  const cache = CacheService.getScriptCache();
+  const rowKey = 'watchrow_' + PropertiesService.getScriptProperties().getProperty('SHEET_ID') + '_' + user.studentId + '_' + video.video_id;
+  const findRow = () => readTable('VideoProgress').findIndex(isMine) + 2; // น้อยกว่า 2 คือยังไม่มีแถว
+  let at = Number(cache.get(rowKey));
+  if (at < 2) at = findRow();
+  if (at < 2) requireClip(video, user);
+  // แถวไม่เคยถูกลบหรือสลับ ในล็อกจึงอ่านใหม่เฉพาะแถวนี้ เพราะอีกคำขอของคนเดียวกันอาจเพิ่งเขียน
   const row = locked(() => {
-    if (index < 0) {
-      rows = readTable('VideoProgress');
-      index = rows.findIndex(isMine);
+    let old = at < 2 ? undefined : readRow('VideoProgress', at);
+    if (!old || !isMine(old)) {
+      at = findRow();
+      old = at < 2 ? undefined : readRow('VideoProgress', at);
+      if (!old) requireClip(video, user);
     }
-    const merged = mergeWatch(rows[index], req.state || {}, video, user.studentId, now, events[0]);
-    if (index < 0) appendRows('VideoProgress', [merged]);
-    else writeRows('VideoProgress', index + 2, [merged]);
+    const merged = mergeWatch(old, req.state || {}, video, user.studentId, now, events[0]);
+    if (at < 2) at = appendRows('VideoProgress', [merged]);
+    else writeRows('VideoProgress', at, [merged]);
     if (events.length && !hasId('VideoEvents', events[0].event_id)) appendRows('VideoEvents', events);
-    if (merged.done_at !== '') finishTopic(video.topic_id, user.studentId, rows, merged);
+    if (merged.done_at !== '') finishTopic(video.topic_id, user.studentId);
     return merged;
   });
+  cache.put(rowKey, String(at), 600);
   return { progress: watchState(row) };
 }
 
@@ -72,8 +79,8 @@ function requireClip(video, user) {
 }
 
 // ดูครบทุกคลิปในรอบแรก ได้ดาววิดีโอครั้งเดียว
-function finishTopic(topicId, studentId, rows, latest) {
-  const done = new Set(rows.filter((p) => String(p.student_id) === studentId && p.done_at !== '').map((p) => p.video_id)).add(latest.video_id);
+function finishTopic(topicId, studentId) {
+  const done = new Set(readTable('VideoProgress').filter((p) => String(p.student_id) === studentId && p.done_at !== '').map((p) => p.video_id));
   if (!activeClips(topicId).every((v) => done.has(v.video_id))) return;
   const mine = progressOf(studentId).get(topicId);
   if (!mine || mine.video_done_at === '') finishVideos(studentId, topicId);
